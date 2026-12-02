@@ -1,0 +1,35 @@
+go.mod
+  s_91c7a032cd9287::t_5d23af67ab9caf 3,12
+internal/transport/sockopt_linux.go
+  s_91c7a032cd9287::t_5d23af67ab9caf 1-2,4
+  s_91c7a032cd9287::t_cc4aebd041dfb4 3,5
+internal/transport/transport_test.go
+  s_91c7a032cd9287::t_cc9954ef5f0cc5 1-68
+internal/transport/sockopt_darwin.go
+  s_91c7a032cd9287::t_5d23af67ab9caf 1-2,4
+  s_91c7a032cd9287::t_fb1374d279581b 3,5
+internal/transport/transport.go
+  s_91c7a032cd9287::t_1d1376e91f0dc4 1-159
+PLAN.md
+  s_91c7a032cd9287::t_df59d62ca0bee2 11
+go.sum
+  s_91c7a032cd9287::t_0f43fc823e1373 13-14
+internal/transport/sockopt.go
+  s_91c7a032cd9287::t_4cba307a1a7739 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "725c22159d8be1a77a7421385ad9df19818fa421",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
