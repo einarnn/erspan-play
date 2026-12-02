@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -143,19 +142,6 @@ func recordPrinter(w io.Writer, cols []string, asJSON bool) func(receiver.Record
 		enc := json.NewEncoder(w)
 		return func(r receiver.Record) { _ = enc.Encode(r) }
 	}
-	fmt.Fprintln(w, formatRow(cols, func(c string) string { return receiver.Columns[c].Title }))
-	return func(r receiver.Record) { fmt.Fprintln(w, formatRow(cols, r.Field)) }
-}
-
-func formatRow(cols []string, val func(string) string) string {
-	var b strings.Builder
-	for i, c := range cols {
-		v := val(c)
-		if i == len(cols)-1 {
-			b.WriteString(v)
-			break
-		}
-		fmt.Fprintf(&b, "%-*s ", receiver.Columns[c].Width, v)
-	}
-	return b.String()
+	fmt.Fprintln(w, receiver.FormatRow(cols, receiver.Title))
+	return func(r receiver.Record) { fmt.Fprintln(w, receiver.FormatRow(cols, r.Field)) }
 }

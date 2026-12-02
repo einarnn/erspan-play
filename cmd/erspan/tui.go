@@ -3,10 +3,25 @@ package main
 import (
 	"fmt"
 	"io"
+
+	"erspan-generator/internal/engine"
+	"erspan-generator/internal/tui"
 )
 
-// runTUI is replaced in plan step 9.
 func runTUI(args []string, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "TUI not implemented yet; use 'erspan send' or 'erspan recv'")
-	return 1
+	cfg, path, err := loadBase(args)
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
+	}
+	fs := newFlagSet("tui", stderr, "[tui] [-c FILE]")
+	strFlag(fs, &path, "YAML config file", "c", "config")
+	if err := fs.Parse(args); err != nil {
+		return flagErr(err, stderr)
+	}
+	if err := tui.Run(engine.NewManager(cfg), cfg, path); err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
+	}
+	return 0
 }

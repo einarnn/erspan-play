@@ -1,5 +1,10 @@
 package receiver
 
+import (
+	"fmt"
+	"strings"
+)
+
 // Column describes how a Record field is presented in tabular output.
 type Column struct {
 	Title string
@@ -28,3 +33,21 @@ var Columns = map[string]Column{
 	"icmp":       {"ICMP", 5},
 	"length":     {"LEN", 5},
 }
+
+// FormatRow lays out cols using their widths; the last column is not padded.
+// val returns the cell text for a column (e.g. Record.Field, or a title).
+func FormatRow(cols []string, val func(string) string) string {
+	var b strings.Builder
+	for i, c := range cols {
+		v := val(c)
+		if i == len(cols)-1 {
+			b.WriteString(v)
+			break
+		}
+		fmt.Fprintf(&b, "%-*s ", Columns[c].Width, v)
+	}
+	return b.String()
+}
+
+// Title returns a column's header text.
+func Title(col string) string { return Columns[col].Title }
