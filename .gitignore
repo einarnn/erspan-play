@@ -1,0 +1,7 @@
+/bin/
+/dist/
+*.pcap
+*.pcapng
+!testdata/**/*.pcap
+coverage.out
+.DS_Store
