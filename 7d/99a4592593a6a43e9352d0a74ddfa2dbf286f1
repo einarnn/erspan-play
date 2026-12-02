@@ -1,0 +1,28 @@
+LICENSE
+  s_91c7a032cd9287::t_f784d0d3e7d3e4 1-21
+SPECIFICATION.md
+  s_91c7a032cd9287::t_12f661894661c7 1-277,283-339
+  s_91c7a032cd9287::t_e7a96bbd57bb83 278-282
+PLAN.md
+  s_91c7a032cd9287::t_588ddd198a275e 1-26
+.gitignore
+  s_91c7a032cd9287::t_f784d0d3e7d3e4 1-7
+README.md
+  s_91c7a032cd9287::t_d12b2c8af69432 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d99a4592593a6a43e9352d0a74ddfa2dbf286f1",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
