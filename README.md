@@ -1,11 +1,251 @@
 # erspan
 
 Capture L2 frames from a NIC and ship them as Cisco-compatible **ERSPAN Type II**
-(GRE) to an IPv4/IPv6 collector — or be the collector: decapsulate ERSPAN and log
-what's inside. Linux and macOS. TUI and headless CLI.
+(GRE) to an IPv4 or IPv6 collector, or be the collector: decapsulate ERSPAN
+and log what's inside. One binary, Linux and macOS, with a TUI and a headless CLI.
 
-> Status: under construction — see [PLAN.md](PLAN.md). Full usage docs land in step 10.
-> Design: [SPECIFICATION.md](SPECIFICATION.md).
+- Design: [SPECIFICATION.md](SPECIFICATION.md)
+- Build history and decisions: [PLAN.md](PLAN.md)
+
+## Build
+
+Requirements:
+- Go ≥ 1.26
+- libpcap headers:
+  - Debian/Ubuntu: `libpcap-dev`
+  - Fedora/RHEL: `libpcap-devel`
+  - macOS: ships with the Xcode command-line tools
+
+```sh
+make build        # -> bin/erspan
+make test         # go vet + unit/conformance tests (tshark used if installed)
+```
+
+The build uses cgo (libpcap), so build Linux binaries on Linux or in a
+container. Cross-compiling from macOS won't work out of the box.
+
+## Privileges
+
+| Operation | Linux | macOS |
+|---|---|---|
+| `send` (live or `--read`) | root, or `sudo setcap cap_net_raw,cap_net_admin+eip bin/erspan` | root (raw sockets) |
+| `recv` live | same as above | root, or BPF access (Wireshark's ChmodBPF) |
+| `recv --read file` | none | none |
+
+Permission failures come back with a hint telling you what to do.
+
+## Quick start
+
+```sh
+# Mirror everything on eth0 to a collector, ERSPAN session 10
+sudo bin/erspan send -i eth0 -d 192.0.2.50 --session-id 10
+
+# Only mirror HTTPS, to an IPv6 collector, fragmenting instead of truncating jumbo frames
+sudo bin/erspan send -i eth0 -d 2001:db8::50 -f 'tcp port 443' --oversize fragment
+
+# Replay a capture as ERSPAN
+sudo bin/erspan send -r trace.pcap -d collector.example.net -4
+
+# Be the collector: log decapsulated frames, keep them in a pcap
+sudo bin/erspan recv -i eth0 -w mirrored.pcap
+
+# Only session 10 from one sender, as JSON lines
+sudo bin/erspan recv -i eth0 --session-id 10 --from 192.0.2.1 --json
+
+# Analyse an existing ERSPAN capture offline (no privileges)
+bin/erspan recv -r erspan-traffic.pcap --columns time,seq,src_ip,dst_ip,protocol,tcp_flags
+
+bin/erspan ifaces   # list capture interfaces with MTU and addresses
+bin/erspan          # TUI
+```
+
+Headless runs print periodic statistics to stderr (`--stats-interval`, default
+5s, 0 = only at exit), stop cleanly on Ctrl-C/SIGTERM or at end of file, and
+print final statistics. Exit code 1 means the session failed to start or died.
+
+## TUI
+
+```sh
+sudo bin/erspan            # or: sudo bin/erspan tui -c my.yaml
+```
+
+```
+ erspan  RECV  ● running  up 2m3s
+╭ Config ─────────────────────╮╭ Stats ─────────────────────────────╮
+│ Interface     en0           ││ received        10422              │
+│ Session ID    any           ││ decoded         10422              │
+│ ...                         ││ rate            812 pps  6.1 Mb/s  │
+╰─────────────────────────────╯╰────────────────────────────────────╯
+╭ Packet log — following — 10000 records ───────────────────────────╮
+│ TIME            SESS SRC MAC           DST MAC  ...  PROTO  LEN   │
+╰───────────────────────────────────────────────────────────────────╯
+```
+
+| Key | Action |
+|---|---|
+| `s` | start / stop the session |
+| `m` | toggle send / recv mode (when stopped) |
+| `↑`/`↓` (`k`/`j`) | move through config fields (or scroll the log when it has focus) |
+| `enter` | edit a text/number field, cycle an option, toggle a checkbox, open the interface picker |
+| `space` | cycle option / toggle checkbox |
+| `backspace` | clear a text field |
+| `i` | interface picker (`e` in the picker to type a name) |
+| `tab` | switch focus between config and packet log (recv) |
+| `p` | pause / follow the packet log; `pgup`/`pgdn`/`home`/`end` scroll; `end` resumes follow |
+| `c` | choose packet-log columns |
+| `ctrl+s` / `ctrl+o` | save / load the YAML config |
+| `q`, `ctrl+c` | quit (stops the session) |
+
+Config is editable only while stopped. Setting an interface clears "read file"
+and vice versa, because the two are mutually exclusive. The packet log keeps
+the last 10,000 records. If the UI can't keep up at high packet rates, records
+are dropped from the log (counted as `log dropped`), but never from the data
+path or the `--write` pcap.
+
+## Configuration file
+
+Every TUI/CLI option lives in one YAML file. CLI flags override values
+loaded with `-c`. Unknown keys are rejected, so typos don't pass silently.
+
+```yaml
+mode: send            # send | recv
+send:
+  interface: eth0     # or read_file: trace.pcap
+  read_file: ""
+  destination: 192.0.2.50
+  family: ""          # "" | "4" | "6" (for hostnames)
+  source: ""          # tunnel source; "" = routing decides
+  session_id: 10      # 0-1023
+  index: 0            # ERSPAN port index, 0-1048575
+  filter: ""          # BPF
+  snaplen: 65535
+  promiscuous: true
+  oversize: truncate  # truncate | fragment
+  mtu: 0              # 0 = egress interface MTU
+recv:
+  interface: ""       # "" = "any" on Linux; required on macOS
+  read_file: ""
+  session_id: -1      # -1 = any
+  from: ""            # outer source filter
+  write_file: ""      # pcap of decapsulated frames
+ui:
+  columns: [time, session_id, src_mac, dst_mac, src_ip, src_port, dst_ip, dst_port, protocol, length]
+```
+
+Available columns: `time outer_src outer_dst session_id seq vlan cos truncated
+src_mac dst_mac ethertype src_ip src_port dst_ip dst_port protocol tcp_flags icmp length`.
+
+## How it behaves (read this before you file a bug)
+
+**Wire format.** Each packet is outer IPv4/IPv6 (proto 47) → GRE with the S
+bit set (`0x1000`), protocol `0x88BE`, and a 32-bit sequence number → the
+8-byte ERSPAN II header → the original frame. Overhead is 36 bytes over IPv4
+and 56 over IPv6. VLAN/COS come from the frame's outer 802.1Q tag. If the
+frame is tagged, `En=3` (tag preserved), otherwise `En=0`. Wireshark decodes
+every field as `erspan.*`, and the test suite checks this against tshark.
+
+**Feedback loop.** When ERSPAN leaves through the interface you're capturing
+on, the sender would capture its own output forever. `send` always ANDs
+`not (ip[6] proto 47 and dst host <dest>)` onto your filter. The effective
+filter is printed at start-up.
+
+**Oversized frames.**
+- `truncate` (default): frames are cut to `MTU − outer header − 16` and the T
+  bit is set. This matches what Cisco does.
+- `fragment`: frames go out whole and the kernel fragments the outer packet.
+  `recv` reassembles IPv4 and IPv6 fragments. Many real collectors (including
+  Cisco) won't, so only use this towards collectors you control.
+
+`--mtu` overrides the discovered egress MTU (useful when the path MTU is smaller).
+
+**Offloads.** With GRO/LRO/TSO enabled, libpcap on Linux sees coalesced
+"super-frames" up to 64 KB, not what was on the wire. If you want a
+faithful mirror, turn them off on the capture interface:
+
+```sh
+sudo ethtool -K eth0 gro off lro off tso off gso off
+```
+
+**Collector-side ICMP.** A Linux host that doesn't have `ip_gre` loaded
+answers every GRE packet with ICMP protocol-unreachable. Live `recv` holds
+(and drains) raw GRE sockets to suppress this. If it can't open them, it
+prints a warning and carries on.
+
+**Sequence tracking.** `recv` tracks the GRE sequence per (outer source,
+session). Forward jumps count as `seq lost` and backward/duplicate numbers as
+`seq reordered`. The sender advances the sequence even when a send fails, so
+local send errors show up as loss at the collector.
+
+**Interfaces.** `send` needs an Ethernet capture interface. macOS `lo0` and
+Linux `any` are rejected, because ERSPAN carries Ethernet frames. `recv`
+accepts Ethernet, loopback (`lo0`), `any` and raw-IP link types.
+
+## Interop with Cisco (untested)
+
+There's no Cisco device in the test loop yet, so the following is the expected
+IOS-XE configuration, not a verified one.
+
+Cisco receiving from `erspan send -d 192.0.2.10 --session-id 1`:
+
+```
+monitor session 10 type erspan-destination
+ destination interface GigabitEthernet1/0/2
+ source
+  erspan-id 1
+  ip address 192.0.2.10
+ no shutdown
+```
+
+Cisco sending to `erspan recv` on 192.0.2.20:
+
+```
+monitor session 1 type erspan-source
+ source interface GigabitEthernet1/0/1 both
+ destination
+  erspan-id 1
+  ip address 192.0.2.20
+  origin ip address 192.0.2.1
+ no shutdown
+```
+
+## Testing
+
+```sh
+make test                                   # unit + tshark conformance + offline end-to-end
+PODMAN_CONNECTION=<rootful-connection> make integration   # Linux live suite (privileged container)
+ENGINE=docker make integration
+make build && sudo test/integration/macos-smoke.sh [iface] # macOS live smoke test
+```
+
+The Linux suite builds a veth pair across two network namespaces, then sends
+ERSPAN back out of the captured interface. It covers IPv4/IPv6 × truncate/fragment
+and the `any` interface. It asserts sent == decoded, no feedback loop, correct
+truncation and reassembly, ICMP/TCP/UDP extraction, and that no ICMP
+protocol-unreachable leaves the collector.
+
+## Architecture
+
+```
+cmd/erspan          CLI (flags, headless runner) → TUI
+internal/engine     Manager: the only API front-ends use (config, start/stop, status, event fan-out)
+internal/tui        Bubble Tea v2 client of engine.Manager
+internal/sender     capture → encap → transmit
+internal/receiver   capture → reassembly → decap → records / pcap
+internal/capture    libpcap sources, BPF, interface listing
+internal/transport  raw GRE sockets, route/MTU discovery
+internal/erspan     GRE + ERSPAN II codec
+internal/config     config types, validation, YAML
+```
+
+The planned web UI will be another client of `engine.Manager`, whose
+`Status`, `Event` and `Record` types are already JSON-tagged. Nothing below
+the engine needs to change.
+
+## Limitations
+
+ERSPAN Type II only: no Type I or Type III, and no RSPAN. One interface and
+one destination per run. No rate limiting or sampling yet. pcap replay runs as
+fast as possible rather than at the original timing.
 
 ## License
 

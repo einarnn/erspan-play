@@ -14,7 +14,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 7 | `internal/engine` Manager + `cmd/erspan` headless CLI (`send`, `recv`, `ifaces`, `version`) | Manager lifecycle/fan-out tests with fakes; CLI flag/config merge tests | ☑ |
 | 8 | Linux live integration in privileged container; macOS sudo smoke script | `make integration` passes in container; macOS script run by user | ◐ (Linux ☑, macOS pending user sudo run) |
 | 9 | `internal/tui`: config form, interface picker, stats, packet log, columns, save/load | Model unit tests; manual run | ☑ |
-| 10 | README completion, final polish | Full test suite green; README walkthrough reproduced | ☐ |
+| 10 | README completion, final polish | Full test suite green; README walkthrough reproduced | ☑ |
 
 ## Notes / decisions log
 
