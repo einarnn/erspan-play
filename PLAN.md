@@ -5,7 +5,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | # | Step | Verification | Status |
 |---|---|---|---|
 | 0 | Docs: SPECIFICATION, PLAN, README skeleton, LICENSE, .gitignore | Review | ☑ |
-| 1 | Go module scaffold, Makefile, `internal/erspan` GRE + ERSPAN II codec | Golden-byte + round-trip unit tests; tshark conformance test | ☐ |
+| 1 | Go module scaffold, Makefile, `internal/erspan` GRE + ERSPAN II codec | Golden-byte + round-trip unit tests; tshark conformance test | ☑ |
 | 2 | `internal/config`: types, defaults, validation, YAML load/save | Unit tests: validation matrix, YAML round-trip | ☐ |
 | 3 | `internal/capture`: live/offline pcap sources, BPF composition (feedback exclusion), link-type checks, interface listing | Unit tests for BPF strings (compiled with `pcap.CompileBPFFilter`); offline source over generated fixtures | ☐ |
 | 4 | `internal/transport`: raw-socket GRE v4/v6, per-OS oversize sockopts, MTU discovery | Unit tests for MTU/maxInner maths; root-only test skipped otherwise | ☐ |
