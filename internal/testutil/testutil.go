@@ -7,7 +7,9 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -184,4 +186,40 @@ func Tshark(t testing.TB, path string, fields ...string) [][]string {
 		}
 	}
 	return rows
+}
+
+// Collector is a fake transport that records every GRE payload sent.
+type Collector struct {
+	mu      sync.Mutex
+	Packets [][]byte
+	Err     error // returned from Send if set
+}
+
+func (c *Collector) Send(gre []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Err != nil {
+		return c.Err
+	}
+	c.Packets = append(c.Packets, append([]byte(nil), gre...))
+	return nil
+}
+
+func (c *Collector) Close() error { return nil }
+
+func (c *Collector) Sent() [][]byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.Packets)
+}
+
+// WriteOuterPcap writes the collected packets to path as a collector would
+// see them, with outer IP addresses src -> dst.
+func (c *Collector) WriteOuterPcap(t testing.TB, path string, src, dst net.IP) {
+	t.Helper()
+	var frames [][]byte
+	for _, p := range c.Sent() {
+		frames = append(frames, WrapOuter(t, src, dst, p))
+	}
+	WritePcap(t, path, frames...)
 }

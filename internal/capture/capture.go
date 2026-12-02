@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -54,6 +55,9 @@ type pcapSource struct {
 	h      *pcap.Handle
 	live   bool
 	closed atomic.Bool
+
+	mu    sync.Mutex // serialises Stats with Close (pcap_stats on a closed handle is use-after-free)
+	final Stats      // counters captured at Close
 }
 
 // Open opens a live interface or a file according to o.
@@ -135,6 +139,15 @@ func (s *pcapSource) ReadPacket() ([]byte, gopacket.CaptureInfo, error) {
 func (s *pcapSource) LinkType() layers.LinkType { return s.h.LinkType() }
 
 func (s *pcapSource) Stats() Stats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed.Load() {
+		return s.final
+	}
+	return s.statsLocked()
+}
+
+func (s *pcapSource) statsLocked() Stats {
 	if !s.live {
 		return Stats{}
 	}
@@ -146,9 +159,13 @@ func (s *pcapSource) Stats() Stats {
 }
 
 func (s *pcapSource) Close() {
-	if s.closed.Swap(true) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed.Load() {
 		return
 	}
+	s.final = s.statsLocked()
+	s.closed.Store(true)
 	// pcap.Handle serialises Close with an in-flight read, which returns
 	// within readTimeout.
 	s.h.Close()
