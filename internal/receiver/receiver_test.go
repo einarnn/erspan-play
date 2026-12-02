@@ -299,3 +299,14 @@ func TestLoopbackLinkType(t *testing.T) {
 		t.Fatalf("stats=%+v", st)
 	}
 }
+
+func TestColumnsCoverConfig(t *testing.T) {
+	for _, c := range config.AllColumns {
+		if _, ok := Columns[c]; !ok {
+			t.Errorf("no column metadata for %q", c)
+		}
+	}
+	if len(Columns) != len(config.AllColumns) {
+		t.Errorf("Columns has %d entries, config.AllColumns %d", len(Columns), len(config.AllColumns))
+	}
+}
