@@ -1,0 +1,29 @@
+internal/capture/capture_test.go
+  s_91c7a032cd9287::t_4b8d3b80f5bfec 13-24,40,44
+  s_91c7a032cd9287::t_fca60ea7584137 1-12,25-39,41-43,45-130
+internal/privilege/privilege.go
+  s_91c7a032cd9287::t_15ec02eda75860 1-33
+internal/capture/capture.go
+  s_91c7a032cd9287::t_f5ed0dc30c463a 1-15,18-90,92-110,112-218
+  s_91c7a032cd9287::t_15ec02eda75860 16-17,91,111
+internal/erspan/erspan.go
+  s_91c7a032cd9287::t_59957dd3638879 15-16
+PLAN.md
+  s_91c7a032cd9287::t_4b8d3b80f5bfec 10,27-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7ab517143eecfe9cb62c76f903f1dbd5845b243",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
