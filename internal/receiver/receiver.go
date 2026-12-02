@@ -125,8 +125,9 @@ func Open(c config.Recv, emit func(Record)) (*Receiver, error) {
 }
 
 // openSuppression holds raw GRE sockets open so the kernel does not answer
-// each received GRE packet with ICMP protocol-unreachable. They are never
-// read; the kernel drops what overflows their tiny buffers.
+// each received GRE packet with ICMP protocol-unreachable. They must be
+// drained: Linux only treats a packet as delivered to a raw socket if it was
+// actually queued, so a full receive buffer brings the ICMP errors back.
 func (r *Receiver) openSuppression() {
 	for _, n := range []struct{ net, addr string }{{"ip4:gre", "0.0.0.0"}, {"ip6:gre", "::"}} {
 		pc, err := net.ListenPacket(n.net, n.addr)
@@ -136,9 +137,17 @@ func (r *Receiver) openSuppression() {
 			continue
 		}
 		if ipc, ok := pc.(*net.IPConn); ok {
-			_ = ipc.SetReadBuffer(1)
+			_ = ipc.SetReadBuffer(4 << 20)
 		}
 		r.suppress = append(r.suppress, pc)
+		go func() {
+			buf := make([]byte, 65536)
+			for {
+				if _, _, err := pc.ReadFrom(buf); err != nil {
+					return // closed
+				}
+			}
+		}()
 	}
 }
 

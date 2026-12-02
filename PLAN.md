@@ -12,7 +12,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 5 | `internal/sender`: pipeline, truncation, seq, VLAN/COS/En, stats | Fake transport → pcap → tshark asserts all fields; truncation + T bit tests | ☑ |
 | 6 | `internal/receiver`: decap, IPv4/IPv6 reassembly, filters, seq tracking, Record extraction, pcap writer | Unit tests per feature; offline end-to-end sender→pcap→receiver | ☑ |
 | 7 | `internal/engine` Manager + `cmd/erspan` headless CLI (`send`, `recv`, `ifaces`, `version`) | Manager lifecycle/fan-out tests with fakes; CLI flag/config merge tests | ☑ |
-| 8 | Linux live integration in privileged container; macOS sudo smoke script | `make integration` passes in container; macOS script run by user | ☐ |
+| 8 | Linux live integration in privileged container; macOS sudo smoke script | `make integration` passes in container; macOS script run by user | ◐ (Linux ☑, macOS pending user sudo run) |
 | 9 | `internal/tui`: config form, interface picker, stats, packet log, columns, save/load | Model unit tests; manual run | ☐ |
 | 10 | README completion, final polish | Full test suite green; README walkthrough reproduced | ☐ |
 
@@ -27,3 +27,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 - Do not use `pcap.CompileBPFFilter` (gopacket v1.8.1): it closes a
   `pcap_open_dead` handle through `pcap_breakloop`, which segfaults on macOS
   libpcap. Compile filters against real (offline/live) handles instead.
+- Linux raw sockets only count as a delivery (suppressing ICMP
+  protocol-unreachable) when the packet is actually queued, so the receiver's
+  suppression sockets must be drained. Found by the live integration test on
+  kernel 7.2.

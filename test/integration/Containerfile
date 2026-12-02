@@ -1,0 +1,10 @@
+FROM docker.io/library/golang:1.26-bookworm
+ENV DEBIAN_FRONTEND=noninteractive GOFLAGS=-buildvcs=false
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libpcap-dev iproute2 iputils-ping netcat-openbsd tcpdump tshark jq procps \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+CMD ["bash", "test/integration/linux-test.sh"]

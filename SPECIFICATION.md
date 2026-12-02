@@ -22,7 +22,7 @@ Supported platforms: **Linux** and **macOS** (amd64, arm64).
 
 | Concern | Choice | Rationale |
 |---|---|---|
-| Language | Go (≥ 1.24) | Mature packet + TUI libraries, natural concurrency model for capture→encap→send pipelines |
+| Language | Go (≥ 1.26) | Mature packet + TUI libraries, natural concurrency model for capture→encap→send pipelines |
 | Capture | libpcap via `github.com/gopacket/gopacket/pcap` (cgo) | Only portable promiscuous L2 capture across Linux/macOS |
 | Packet decode | `github.com/gopacket/gopacket/layers` | Proven decoders for Ethernet/802.1Q/IPv4/IPv6/TCP/UDP/ICMP |
 | ERSPAN/GRE codec | Own implementation (`internal/erspan`) | ~100 LoC, full control of every bit, trivially unit-testable |
