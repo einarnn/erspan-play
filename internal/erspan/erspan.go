@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	GREHeaderLen    = 8  // GRE base header + sequence number
-	HeaderLen       = 8  // ERSPAN Type II header
+	GREHeaderLen    = 8 // GRE base header + sequence number
+	HeaderLen       = 8 // ERSPAN Type II header
 	Overhead        = GREHeaderLen + HeaderLen
 	ProtoERSPANII   = 0x88BE
 	IPProtoGRE      = 47

@@ -7,7 +7,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 0 | Docs: SPECIFICATION, PLAN, README skeleton, LICENSE, .gitignore | Review | ☑ |
 | 1 | Go module scaffold, Makefile, `internal/erspan` GRE + ERSPAN II codec | Golden-byte + round-trip unit tests; tshark conformance test | ☑ |
 | 2 | `internal/config`: types, defaults, validation, YAML load/save | Unit tests: validation matrix, YAML round-trip | ☑ |
-| 3 | `internal/capture`: live/offline pcap sources, BPF composition (feedback exclusion), link-type checks, interface listing | Unit tests for BPF strings (compiled with `pcap.CompileBPFFilter`); offline source over generated fixtures | ☐ |
+| 3 | `internal/capture`: live/offline pcap sources, BPF composition (feedback exclusion), link-type checks, interface listing | Unit tests for BPF strings (compiled against an offline handle); offline source over generated fixtures | ☑ |
 | 4 | `internal/transport`: raw-socket GRE v4/v6, per-OS oversize sockopts, MTU discovery | Unit tests for MTU/maxInner maths; root-only test skipped otherwise | ☐ |
 | 5 | `internal/sender`: pipeline, truncation, seq, VLAN/COS/En, stats | Fake transport → pcap → tshark asserts all fields; truncation + T bit tests | ☐ |
 | 6 | `internal/receiver`: decap, IPv4/IPv6 reassembly, filters, seq tracking, Record extraction, pcap writer | Unit tests per feature; offline end-to-end sender→pcap→receiver | ☐ |
@@ -24,3 +24,6 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
   fidelity and a single code path shared with offline files. Consequence: we
   reassemble IP fragments ourselves (needed for `--oversize fragment`).
 - Future web UI attaches to `engine.Manager`; no UI code is allowed below `internal/engine`.
+- Do not use `pcap.CompileBPFFilter` (gopacket v1.8.1): it closes a
+  `pcap_open_dead` handle through `pcap_breakloop`, which segfaults on macOS
+  libpcap. Compile filters against real (offline/live) handles instead.
