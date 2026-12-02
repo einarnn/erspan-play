@@ -10,7 +10,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 3 | `internal/capture`: live/offline pcap sources, BPF composition (feedback exclusion), link-type checks, interface listing | Unit tests for BPF strings (compiled against an offline handle); offline source over generated fixtures | ☑ |
 | 4 | `internal/transport`: raw-socket GRE v4/v6, per-OS oversize sockopts, MTU discovery | Unit tests for MTU/maxInner maths; root-only test skipped otherwise | ☑ |
 | 5 | `internal/sender`: pipeline, truncation, seq, VLAN/COS/En, stats | Fake transport → pcap → tshark asserts all fields; truncation + T bit tests | ☑ |
-| 6 | `internal/receiver`: decap, IPv4/IPv6 reassembly, filters, seq tracking, Record extraction, pcap writer | Unit tests per feature; offline end-to-end sender→pcap→receiver | ☐ |
+| 6 | `internal/receiver`: decap, IPv4/IPv6 reassembly, filters, seq tracking, Record extraction, pcap writer | Unit tests per feature; offline end-to-end sender→pcap→receiver | ☑ |
 | 7 | `internal/engine` Manager + `cmd/erspan` headless CLI (`send`, `recv`, `ifaces`, `version`) | Manager lifecycle/fan-out tests with fakes; CLI flag/config merge tests | ☐ |
 | 8 | Linux live integration in privileged container; macOS sudo smoke script | `make integration` passes in container; macOS script run by user | ☐ |
 | 9 | `internal/tui`: config form, interface picker, stats, packet log, columns, save/load | Model unit tests; manual run | ☐ |

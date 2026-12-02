@@ -187,9 +187,9 @@ suppress this. The same is done on macOS (harmless).
 | ethertype | Inner EtherType (after any VLAN tags) |
 | src_ip / dst_ip | Inner IPv4/IPv6 addresses (or ARP sender/target protocol address) |
 | src_port / dst_port | TCP/UDP ports (0 if n/a) |
-| protocol | `TCP`, `UDP`, `ICMP`, `ICMPv6`, `ARP`, `IPv4`, `IPv6`, or EtherType hex |
+| protocol | `TCP`, `UDP`, `SCTP`, `ICMP`, `ICMPv6`, `ARP`, `ip/<n>` for other IP protocols, or the EtherType in hex |
 | tcp_flags | e.g. `SA`, `PA`, `F`, `R` |
-| icmp_type / icmp_code | ICMP(v6) only |
+| icmp | `{type, code}`, ICMP(v6) only (column renders `type/code`) |
 | length | Inner frame captured length |
 
 Records are JSON-serialisable (snake_case tags) for headless `--json` output and
