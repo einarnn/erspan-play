@@ -1,0 +1,39 @@
+internal/engine/engine_test.go
+  s_91c7a032cd9287::t_7c4e82957137e9 1-183
+cmd/erspan/main_test.go
+  s_91c7a032cd9287::t_706679a96f4307 1-137
+cmd/erspan/headless.go
+  s_91c7a032cd9287::t_fbe73272d041fd 1-161
+internal/receiver/receiver_test.go
+  s_91c7a032cd9287::t_ee316a0034e8da 302-312
+internal/receiver/columns.go
+  s_91c7a032cd9287::t_ee316a0034e8da 1-30
+cmd/erspan/flags.go
+  s_91c7a032cd9287::t_b54c8eb3293a95 1-7,10-54,56-57,99-186
+  s_91c7a032cd9287::t_2d73579b766f07 8-9,55,58-98
+cmd/erspan/main.go
+  s_91c7a032cd9287::t_2c29bae807c5ba 1-108
+internal/engine/engine.go
+  s_91c7a032cd9287::t_065728144d6ded 54,62,64,98-99
+  s_91c7a032cd9287::t_b9bba020ddbd89 1-53,55-61,63,65-97,100-265
+PLAN.md
+  s_91c7a032cd9287::t_46671ed36037c5 14
+cmd/erspan/tui.go
+  s_91c7a032cd9287::t_3df89207c4167d 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bb2e076c42583f2df897394ee4a3d67f79250ed",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
