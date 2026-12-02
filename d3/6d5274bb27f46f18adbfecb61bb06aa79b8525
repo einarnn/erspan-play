@@ -1,0 +1,41 @@
+cmd/erspan/headless.go
+  s_91c7a032cd9287::t_47ac7e945ed862 145-146
+internal/tui/tui.go
+  s_91c7a032cd9287::t_049d77cf450307 171-172,176,182,470,489-490,494
+  s_91c7a032cd9287::t_9f8437868bd318 1-170,173-175,177-181,183-469,471-488,491-493,495-496
+internal/receiver/columns.go
+  s_91c7a032cd9287::t_47ac7e945ed862 3-7,36-53
+cmd/erspan/tui.go
+  s_91c7a032cd9287::t_2b4f7fcd89ae7d 6-8,12-26
+internal/tui/fields.go
+  s_91c7a032cd9287::t_e2f62b0a3ffef1 1-54,61-74,77-97,100-133
+  s_91c7a032cd9287::t_2be510f21e081e 55-60,75-76,98-99
+internal/tui/view.go
+  s_91c7a032cd9287::t_6c04e0a92934a5 1-37,39-68,70-84,97-99,101-193,195-284
+  s_91c7a032cd9287::t_2b4f7fcd89ae7d 38,69,85-96,100,194
+go.mod
+  s_91c7a032cd9287::t_7273024f9736db 16-28,30
+  s_91c7a032cd9287::t_e85bc6d14a06ff 6-8,11,15
+internal/tui/tui_test.go
+  s_91c7a032cd9287::t_c750ac0e21c67d 1-278
+PLAN.md
+  s_91c7a032cd9287::t_93325bc3ea91ca 16
+go.sum
+  s_91c7a032cd9287::t_41460c40d8d0ec 1-28,31-38,43-44,47-48,51-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d36d5274bb27f46f18adbfecb61bb06aa79b8525",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
