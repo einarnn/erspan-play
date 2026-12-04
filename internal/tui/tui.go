@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"erspan-generator/internal/capture"
 	"erspan-generator/internal/config"

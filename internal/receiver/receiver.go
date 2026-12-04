@@ -20,28 +20,32 @@ import (
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
 
+	"erspan-generator/internal/analysis"
+	"erspan-generator/internal/analysis/parsers/all"
 	"erspan-generator/internal/capture"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
 )
 
 type Stats struct {
-	At                time.Time `json:"at"`
-	Received          uint64    `json:"received"`
-	Decoded           uint64    `json:"decoded"`
-	DecodedBytes      uint64    `json:"decoded_bytes"` // inner frame bytes
-	NonERSPAN         uint64    `json:"non_erspan"`
-	Unsupported       uint64    `json:"unsupported"`
-	DecodeErrors      uint64    `json:"decode_errors"`
-	Filtered          uint64    `json:"filtered"`
-	Fragments         uint64    `json:"fragments"`
-	Reassembled       uint64    `json:"reassembled"`
-	ReassemblyDropped uint64    `json:"reassembly_dropped"`
-	SeqLost           uint64    `json:"seq_lost"`
-	SeqReordered      uint64    `json:"seq_reordered"`
-	Written           uint64    `json:"written"`
-	KernelDropped     uint64    `json:"kernel_dropped"`
-	LastError         string    `json:"last_error,omitempty"`
+	At                time.Time                       `json:"at"`
+	Received          uint64                          `json:"received"`
+	Decoded           uint64                          `json:"decoded"`
+	DecodedBytes      uint64                          `json:"decoded_bytes"` // inner frame bytes
+	NonERSPAN         uint64                          `json:"non_erspan"`
+	Unsupported       uint64                          `json:"unsupported"`
+	DecodeErrors      uint64                          `json:"decode_errors"`
+	Filtered          uint64                          `json:"filtered"`
+	Fragments         uint64                          `json:"fragments"`
+	Reassembled       uint64                          `json:"reassembled"`
+	ReassemblyDropped uint64                          `json:"reassembly_dropped"`
+	SeqLost           uint64                          `json:"seq_lost"`
+	SeqReordered      uint64                          `json:"seq_reordered"`
+	Written           uint64                          `json:"written"`
+	KernelDropped     uint64                          `json:"kernel_dropped"`
+	Analyzed          uint64                          `json:"analyzed"` // frames with an application-protocol result
+	Parsers           map[string]analysis.ParserStats `json:"parsers,omitempty"`
+	LastError         string                          `json:"last_error,omitempty"`
 }
 
 type Options struct {
@@ -49,6 +53,7 @@ type Options struct {
 	From      netip.Addr // zero = any
 	WriteFile string     // pcap of inner frames; "" = none
 	Emit      func(Record)
+	Analyzer  *analysis.Analyzer // nil = no protocol analysis
 }
 
 type Info struct {
@@ -65,7 +70,7 @@ type seqKey struct {
 
 type counters struct {
 	received, decoded, decodedBytes, nonERSPAN, unsupported, decodeErrors, filtered,
-	fragments, reassembled, seqLost, seqReordered, written, reasmDropped atomic.Uint64
+	fragments, reassembled, seqLost, seqReordered, written, reasmDropped, analyzed atomic.Uint64
 }
 
 type Receiver struct {
@@ -92,10 +97,17 @@ type Receiver struct {
 }
 
 // Open opens the capture source described by c and, for live capture, the
-// ICMP-suppression sockets.
-func Open(c config.Recv, emit func(Record)) (*Receiver, error) {
-	if err := c.Validate(); err != nil {
+// ICMP-suppression sockets. Protocol analysis runs if a.Enabled.
+func Open(c config.Recv, a config.Analysis, emit func(Record)) (*Receiver, error) {
+	if err := errors.Join(c.Validate(), a.Validate()); err != nil {
 		return nil, err
+	}
+	var an *analysis.Analyzer
+	if a.Enabled {
+		var err error
+		if an, err = analysis.NewAnalyzer(all.Parsers(), a); err != nil {
+			return nil, err
+		}
 	}
 	iface := c.Interface
 	if iface == "" && c.ReadFile == "" {
@@ -108,7 +120,7 @@ func Open(c config.Recv, emit func(Record)) (*Receiver, error) {
 	if err != nil {
 		return nil, err
 	}
-	o := Options{SessionID: c.SessionID, WriteFile: c.WriteFile, Emit: emit}
+	o := Options{SessionID: c.SessionID, WriteFile: c.WriteFile, Emit: emit, Analyzer: an}
 	if c.From != "" {
 		o.From = netip.MustParseAddr(c.From).Unmap() // validated
 	}
@@ -290,9 +302,17 @@ func (r *Receiver) handle(data []byte, ci gopacket.CaptureInfo) {
 	if r.pw != nil {
 		r.write(ts, inner)
 	}
+	if r.o.Emit == nil && r.o.Analyzer == nil {
+		return
+	}
+	rec, gp := newRecord(h, inner)
+	rec.Time, rec.OuterSrc, rec.OuterDst = ts, src.String(), outerDst.String()
+	if an := r.o.Analyzer; an != nil {
+		if rec.App = an.Process(analysis.NewPacket(gp, ts, h.SessionID, h.VLAN, h.Truncated)); rec.App != nil {
+			r.c.analyzed.Add(1)
+		}
+	}
 	if r.o.Emit != nil {
-		rec := newRecord(h, inner)
-		rec.Time, rec.OuterSrc, rec.OuterDst = ts, src.String(), outerDst.String()
 		r.o.Emit(rec)
 	}
 }
@@ -347,7 +367,10 @@ func (r *Receiver) Stats() Stats {
 		NonERSPAN: c.nonERSPAN.Load(), Unsupported: c.unsupported.Load(), DecodeErrors: c.decodeErrors.Load(),
 		Filtered: c.filtered.Load(), Fragments: c.fragments.Load(), Reassembled: c.reassembled.Load(),
 		ReassemblyDropped: c.reasmDropped.Load(), SeqLost: c.seqLost.Load(), SeqReordered: c.seqReordered.Load(),
-		Written: c.written.Load(), KernelDropped: r.src.Stats().Dropped,
+		Written: c.written.Load(), KernelDropped: r.src.Stats().Dropped, Analyzed: c.analyzed.Load(),
+	}
+	if r.o.Analyzer != nil {
+		st.Parsers = r.o.Analyzer.Registry().Stats()
 	}
 	if e, ok := r.lastErr.Load().(string); ok {
 		st.LastError = e

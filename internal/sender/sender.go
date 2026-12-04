@@ -52,10 +52,10 @@ type Sender struct {
 	p    Params
 	info Info
 
-	seq                                         uint32
+	seq                                        uint32
 	captured, sent, sentBytes, trunc, sendErrs atomic.Uint64
-	lastErr                                     atomic.Value // string
-	closeOnce                                   sync.Once
+	lastErr                                    atomic.Value // string
+	closeOnce                                  sync.Once
 }
 
 // New assembles a sender from an already-open source and transport.

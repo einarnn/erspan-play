@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -56,27 +57,43 @@ type Recv struct {
 	WriteFile string `yaml:"write_file" json:"write_file"`
 }
 
+// Analysis configures protocol analysis in receive mode (SPECIFICATION §9).
+type Analysis struct {
+	Enabled           bool             `yaml:"enabled" json:"enabled"`
+	Sniff             bool             `yaml:"sniff" json:"sniff"`
+	PII               bool             `yaml:"pii" json:"pii"`
+	Values            bool             `yaml:"values" json:"values"`
+	Ports             map[string][]int `yaml:"ports,omitempty" json:"ports,omitempty"` // per-protocol port override
+	TCPIdle           time.Duration    `yaml:"tcp_idle" json:"tcp_idle"`
+	UDPIdle           time.Duration    `yaml:"udp_idle" json:"udp_idle"`
+	ActiveTimeout     time.Duration    `yaml:"active_timeout" json:"active_timeout"`
+	MaxFlows          int              `yaml:"max_flows" json:"max_flows"`
+	RouterIPThreshold int              `yaml:"router_ip_threshold" json:"router_ip_threshold"`
+	RefdataDir        string           `yaml:"refdata_dir" json:"refdata_dir"`
+}
+
 type UI struct {
 	Columns []string `yaml:"columns" json:"columns"`
 }
 
 type Config struct {
-	Mode Mode `yaml:"mode" json:"mode"`
-	Send Send `yaml:"send" json:"send"`
-	Recv Recv `yaml:"recv" json:"recv"`
-	UI   UI   `yaml:"ui" json:"ui"`
+	Mode     Mode     `yaml:"mode" json:"mode"`
+	Send     Send     `yaml:"send" json:"send"`
+	Recv     Recv     `yaml:"recv" json:"recv"`
+	Analysis Analysis `yaml:"analysis" json:"analysis"`
+	UI       UI       `yaml:"ui" json:"ui"`
 }
 
 // AllColumns lists every packet-log column, in display order.
 var AllColumns = []string{
 	"time", "outer_src", "outer_dst", "session_id", "seq", "vlan", "cos", "truncated",
 	"src_mac", "dst_mac", "ethertype", "src_ip", "src_port", "dst_ip", "dst_port",
-	"protocol", "tcp_flags", "icmp", "length",
+	"protocol", "tcp_flags", "icmp", "length", "app", "info",
 }
 
 // DefaultColumns is the initial packet-log column selection.
 var DefaultColumns = []string{
-	"time", "session_id", "src_mac", "dst_mac", "src_ip", "src_port", "dst_ip", "dst_port", "protocol", "length",
+	"time", "session_id", "src_mac", "src_ip", "src_port", "dst_ip", "dst_port", "protocol", "length", "app", "info",
 }
 
 const (
@@ -92,7 +109,11 @@ func Default() Config {
 		Mode: ModeSend,
 		Send: Send{SessionID: 1, Snaplen: 65535, Promiscuous: true, Oversize: OversizeTruncate},
 		Recv: Recv{SessionID: AnySession},
-		UI:   UI{Columns: slices.Clone(DefaultColumns)},
+		Analysis: Analysis{
+			Enabled: true, Sniff: true, TCPIdle: 5 * time.Minute, UDPIdle: time.Minute,
+			ActiveTimeout: time.Minute, MaxFlows: 100000, RouterIPThreshold: 8,
+		},
+		UI: UI{Columns: slices.Clone(DefaultColumns)},
 	}
 }
 
@@ -103,7 +124,7 @@ func (c Config) Validate() error {
 	case ModeSend:
 		err = c.Send.Validate()
 	case ModeRecv:
-		err = c.Recv.Validate()
+		err = errors.Join(c.Recv.Validate(), c.Analysis.Validate())
 	default:
 		err = fmt.Errorf("mode must be %q or %q, got %q", ModeSend, ModeRecv, c.Mode)
 	}
@@ -174,6 +195,30 @@ func (r Recv) Validate() error {
 	if r.From != "" {
 		if _, err := netip.ParseAddr(r.From); err != nil {
 			errs = append(errs, fmt.Errorf("recv: from %q is not an IP address", r.From))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a Analysis) Validate() error {
+	var errs []error
+	add := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	for name, d := range map[string]time.Duration{"tcp_idle": a.TCPIdle, "udp_idle": a.UDPIdle, "active_timeout": a.ActiveTimeout} {
+		if d < time.Second {
+			add("analysis: %s must be at least 1s", name)
+		}
+	}
+	if a.MaxFlows < 100 {
+		add("analysis: max_flows must be at least 100")
+	}
+	if a.RouterIPThreshold < 2 {
+		add("analysis: router_ip_threshold must be at least 2")
+	}
+	for name, ports := range a.Ports {
+		for _, p := range ports {
+			if p < 1 || p > 65535 {
+				add("analysis: port %d for %s out of range", p, name)
+			}
 		}
 	}
 	return errors.Join(errs...)

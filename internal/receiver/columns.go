@@ -32,6 +32,8 @@ var Columns = map[string]Column{
 	"tcp_flags":  {"FLAGS", 5},
 	"icmp":       {"ICMP", 5},
 	"length":     {"LEN", 5},
+	"app":        {"APP", 7},
+	"info":       {"INFO", 40},
 }
 
 // FormatRow lays out cols using their widths; the last column is not padded.

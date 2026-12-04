@@ -9,6 +9,7 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 
+	"erspan-generator/internal/analysis"
 	"erspan-generator/internal/erspan"
 )
 
@@ -20,40 +21,45 @@ type ICMP struct {
 
 // Record summarises one decapsulated frame.
 type Record struct {
-	Time      time.Time `json:"time"`
-	OuterSrc  string    `json:"outer_src"`
-	OuterDst  string    `json:"outer_dst"`
-	SessionID uint16    `json:"session_id"`
-	Seq       uint32    `json:"seq"`
-	VLAN      uint16    `json:"vlan"`
-	COS       uint8     `json:"cos"`
-	Truncated bool      `json:"truncated"`
-	SrcMAC    string    `json:"src_mac"`
-	DstMAC    string    `json:"dst_mac"`
-	EtherType string    `json:"ethertype"`
-	SrcIP     string    `json:"src_ip,omitempty"`
-	DstIP     string    `json:"dst_ip,omitempty"`
-	SrcPort   uint16    `json:"src_port,omitempty"`
-	DstPort   uint16    `json:"dst_port,omitempty"`
-	Protocol  string    `json:"protocol"`
-	TCPFlags  string    `json:"tcp_flags,omitempty"`
-	ICMP      *ICMP     `json:"icmp,omitempty"`
-	Length    int       `json:"length"`
+	Time      time.Time        `json:"time"`
+	OuterSrc  string           `json:"outer_src"`
+	OuterDst  string           `json:"outer_dst"`
+	SessionID uint16           `json:"session_id"`
+	Seq       uint32           `json:"seq"`
+	VLAN      uint16           `json:"vlan"`
+	COS       uint8            `json:"cos"`
+	Truncated bool             `json:"truncated"`
+	SrcMAC    string           `json:"src_mac"`
+	DstMAC    string           `json:"dst_mac"`
+	EtherType string           `json:"ethertype"`
+	SrcIP     string           `json:"src_ip,omitempty"`
+	DstIP     string           `json:"dst_ip,omitempty"`
+	SrcPort   uint16           `json:"src_port,omitempty"`
+	DstPort   uint16           `json:"dst_port,omitempty"`
+	Protocol  string           `json:"protocol"`
+	TCPFlags  string           `json:"tcp_flags,omitempty"`
+	ICMP      *ICMP            `json:"icmp,omitempty"`
+	Length    int              `json:"length"`
+	App       *analysis.Result `json:"app,omitempty"`
 }
 
 // newRecord decodes the inner Ethernet frame. Truncated frames decode as far
-// as their bytes allow.
-func newRecord(h erspan.Header, inner []byte) Record {
+// as their bytes allow. The decoded packet is returned for analysis.
+func newRecord(h erspan.Header, inner []byte) (Record, gopacket.Packet) {
 	r := Record{
 		SessionID: h.SessionID, Seq: h.Seq, VLAN: h.VLAN, COS: h.COS, Truncated: h.Truncated,
 		Length: len(inner),
 	}
 	p := gopacket.NewPacket(inner, layers.LayerTypeEthernet, gopacket.DecodeOptions{Lazy: true, NoCopy: true})
+	recordFields(&r, p)
+	return r, p
+}
 
+func recordFields(r *Record, p gopacket.Packet) {
 	eth, ok := p.Layer(layers.LayerTypeEthernet).(*layers.Ethernet)
 	if !ok {
 		r.Protocol = "?"
-		return r
+		return
 	}
 	r.SrcMAC, r.DstMAC = eth.SrcMAC.String(), eth.DstMAC.String()
 	et := eth.EthernetType
@@ -80,22 +86,21 @@ func newRecord(h erspan.Header, inner []byte) Record {
 			}
 		case *layers.TCP:
 			r.Protocol, r.SrcPort, r.DstPort, r.TCPFlags = "TCP", uint16(v.SrcPort), uint16(v.DstPort), tcpFlags(v)
-			return r
+			return
 		case *layers.UDP:
 			r.Protocol, r.SrcPort, r.DstPort = "UDP", uint16(v.SrcPort), uint16(v.DstPort)
-			return r
+			return
 		case *layers.SCTP:
 			r.Protocol, r.SrcPort, r.DstPort = "SCTP", uint16(v.SrcPort), uint16(v.DstPort)
-			return r
+			return
 		case *layers.ICMPv4:
 			r.Protocol, r.ICMP = "ICMP", &ICMP{Type: v.TypeCode.Type(), Code: v.TypeCode.Code()}
-			return r
+			return
 		case *layers.ICMPv6:
 			r.Protocol, r.ICMP = "ICMPv6", &ICMP{Type: v.TypeCode.Type(), Code: v.TypeCode.Code()}
-			return r
+			return
 		}
 	}
-	return r
 }
 
 func ipProto(p layers.IPProtocol) string {
@@ -185,6 +190,19 @@ func (r Record) Field(col string) string {
 		return fmt.Sprintf("%d/%d", r.ICMP.Type, r.ICMP.Code)
 	case "length":
 		return strconv.Itoa(r.Length)
+	case "app":
+		if r.App == nil {
+			return ""
+		}
+		if r.App.Partial {
+			return r.App.Protocol + "*"
+		}
+		return r.App.Protocol
+	case "info":
+		if r.App == nil {
+			return ""
+		}
+		return r.App.Info
 	}
 	return ""
 }

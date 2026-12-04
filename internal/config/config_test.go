@@ -129,3 +129,36 @@ func TestLoadUnknownKey(t *testing.T) {
 		t.Fatalf("want unknown-field error, got %v", err)
 	}
 }
+
+func TestAnalysisValidation(t *testing.T) {
+	c := Default()
+	c.Mode = ModeRecv
+	c.Analysis.TCPIdle = 0
+	c.Analysis.MaxFlows = 1
+	c.Analysis.RouterIPThreshold = 1
+	c.Analysis.Ports = map[string][]int{"dicom": {104, 70000}}
+	err := c.Validate()
+	for _, want := range []string{"tcp_idle", "max_flows", "router_ip_threshold", "70000"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want error containing %q, got %v", want, err)
+		}
+	}
+	// Send mode ignores the analysis section.
+	s := validSend()
+	s.Analysis.MaxFlows = 0
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnalysisYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.yaml")
+	os.WriteFile(path, []byte("analysis:\n  udp_idle: 30s\n  ports:\n    dicom: [104, 4242]\n"), 0o644)
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Analysis.UDPIdle.String() != "30s" || len(c.Analysis.Ports["dicom"]) != 2 || !c.Analysis.Enabled || c.Analysis.TCPIdle.String() != "5m0s" {
+		t.Fatalf("analysis: %+v", c.Analysis)
+	}
+}

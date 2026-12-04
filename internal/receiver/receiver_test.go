@@ -40,7 +40,7 @@ func run(t *testing.T, path string, mut func(*config.Recv)) ([]Record, Stats) {
 		mut(&c)
 	}
 	var recs []Record
-	r, err := Open(c, func(rec Record) { recs = append(recs, rec) })
+	r, err := Open(c, config.Default().Analysis, func(rec Record) { recs = append(recs, rec) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestRecordExtraction(t *testing.T) {
 		{testutil.Frame{}, Record{Protocol: "ARP", SrcIP: "10.0.0.1", DstIP: "10.0.0.2", EtherType: "0x0806"}},
 	}
 	for i, c := range cases {
-		got := newRecord(erspan.Header{}, c.f.Build(t))
+		got, _ := newRecord(erspan.Header{}, c.f.Build(t))
 		w := c.want
 		if got.Protocol != w.Protocol || got.SrcIP != w.SrcIP || got.DstIP != w.DstIP || got.SrcPort != w.SrcPort ||
 			got.DstPort != w.DstPort || got.TCPFlags != w.TCPFlags || got.EtherType != w.EtherType ||
@@ -84,7 +84,7 @@ func TestRecordExtraction(t *testing.T) {
 	// Truncated mid-header frames decode as far as possible without panicking.
 	full := testutil.Frame{SrcIP: net.ParseIP("10.0.0.1"), DstIP: net.ParseIP("10.0.0.2"), Proto: "tcp", SrcPort: 1, DstPort: 2}.Build(t)
 	for n := 0; n < len(full); n++ {
-		_ = newRecord(erspan.Header{}, full[:n])
+		_, _ = newRecord(erspan.Header{}, full[:n])
 	}
 }
 

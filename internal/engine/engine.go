@@ -121,7 +121,7 @@ func (m *Manager) Start() error {
 			run = snd.Run
 		}
 	case config.ModeRecv:
-		rcv, err = receiver.Open(cfg.Recv, m.emitRecord)
+		rcv, err = receiver.Open(cfg.Recv, cfg.Analysis, m.emitRecord)
 		if rcv != nil {
 			run = rcv.Run
 		}
