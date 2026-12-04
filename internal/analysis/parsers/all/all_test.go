@@ -19,7 +19,7 @@ func TestNoPanicsOnGarbage(t *testing.T) {
 	for _, p := range ps {
 		names[p.Name()] = true
 	}
-	for _, want := range []string{"lldp", "cdp", "dhcp", "dns", "radius", "bacnet"} {
+	for _, want := range []string{"lldp", "cdp", "dhcp", "dns", "radius", "bacnet", "modbus"} {
 		if !names[want] {
 			t.Errorf("parser %s not registered", want)
 		}
@@ -42,6 +42,7 @@ func TestNoPanicsOnGarbage(t *testing.T) {
 		pks := []*analysis.Packet{
 			{Transport: analysis.TransportUDP, SrcPort: 40000, DstPort: []uint16{53, 67, 547, 1812, 5353, 47808}[i%6], Payload: b, L4Len: len(b) + i%2},
 			{Transport: analysis.TransportTCP, SrcPort: 40000, DstPort: 53, Payload: b, TCP: &layers.TCP{}},
+			{Transport: analysis.TransportTCP, SrcPort: 502, DstPort: 40000, Payload: append([]byte{0, 1, 0, 0, 0, byte(len(b) + 1)}, b...), TCP: &layers.TCP{}},
 			{Transport: analysis.TransportL2, EtherType: layers.EthernetTypeLinkLayerDiscovery, L2Payload: b},
 			{Transport: analysis.TransportL2, LLC: &layers.LLC{DSAP: 0x82, SSAP: 0x82}, L2Payload: append([]byte{1}, b...)},
 			{Transport: analysis.TransportL2, SNAP: &layers.SNAP{OrganizationalCode: []byte{0, 0, 0x0c}, Type: layers.EthernetTypeCiscoDiscovery}, L2Payload: b},

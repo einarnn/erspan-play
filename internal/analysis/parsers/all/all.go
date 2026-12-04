@@ -9,6 +9,7 @@ import (
 	"erspan-generator/internal/analysis/parsers/dhcp"
 	"erspan-generator/internal/analysis/parsers/dns"
 	"erspan-generator/internal/analysis/parsers/lldp"
+	"erspan-generator/internal/analysis/parsers/modbus"
 	"erspan-generator/internal/analysis/parsers/radius"
 	"erspan-generator/internal/refdata"
 )
@@ -23,5 +24,6 @@ func Parsers(db *refdata.DB) []analysis.Parser {
 		dns.New(),
 		radius.New(),
 		bacnet.New(db),
+		modbus.New(),
 	}
 }

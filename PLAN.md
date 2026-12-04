@@ -41,7 +41,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 13 | `internal/refdata`: embedded OUI, IANA PEN, BACnet vendor IDs, DICOM UID roots; override dir; `make update-db` | Lookup tests; snapshot sizes sane | ☑ |
 | 14 | gopacket-backed parsers: LLDP (+MED/802.1), CDP, DHCPv4/v6, DNS/mDNS/LLMNR (+DNS over TCP), RADIUS (+Cisco device-sensor AV-pairs) | Per-parser tests on crafted packets cross-checked with tshark | ☑ |
 | 15 | BACnet/IP + BACnet/Ethernet parser (BVLC/NPDU/APDU, I-Am, ReadProperty(-Multiple)/WriteProperty device-object properties) | tshark-checked crafted packets; truncation/garbage | ☑ |
-| 16 | Modbus/TCP parser (MBAP, functions, exceptions, 43/14 device identification, 17 report server ID) | tshark-checked; multi-ADU segments | ☐ |
+| 16 | Modbus/TCP parser (MBAP, functions, exceptions, 43/14 device identification, 17 report server ID) | tshark-checked; multi-ADU segments | ☑ |
 | 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☐ |
 | 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☐ |
 | 19 | TLS ClientHello SNI labelling | Unit tests; tshark-checked | ☐ |
@@ -67,3 +67,7 @@ Phase 2 notes:
   (`go test -fuzz FuzzParse ./internal/analysis/parsers/bacnet/`). Routed
   devices introduced `AssetRef.Sub`; step 20 must key assets by MAC/IP + Sub.
   BACnet/IPv6 (BVLC type 0x82) and BACnet/SC are not decoded.
+- Step 16: Modbus unit IDs 1-247 always map to `Sub=modbus:N`; the
+  ambiguity (native device on unit 1 vs. gateway with one serial device) is
+  resolved in step 20 by folding a lone Modbus sub-device into its parent
+  unless the parent has `role=modbus-gateway`. Fuzzed like BACnet.
