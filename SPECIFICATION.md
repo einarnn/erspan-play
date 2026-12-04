@@ -293,6 +293,10 @@ internal/capture      libpcap live/offline sources, BPF composition, link-type c
 internal/transport    Raw-socket GRE transmitter (v4/v6), per-OS sockopts, MTU discovery
 internal/sender       Pipeline: Source → encap (truncate, seq, VLAN/COS/En) → Transport; stats
 internal/receiver     Pipeline: Source → reassembly → decap → filter → seq tracking → Record / pcap writer; stats
+internal/analysis     Packet context, Result/Hint types, parser registry + failover, flow table, transaction matching
+internal/analysis/parsers/<proto>  Passive decoders (lldp, cdp, dhcp, dns, radius, bacnet, modbus, hl7, dicom, tls); parsers/all lists them
+internal/assets       Asset inventory: hint merging, subject resolution, router detection
+internal/refdata      Embedded OUI / IANA PEN / BACnet vendor / DICOM UID-root tables
 internal/engine       Manager: the only API UIs use
 internal/tui          Bubble Tea front-end (client of engine.Manager)
 (future) internal/web HTTP + WebSocket front-end (client of engine.Manager)
@@ -332,8 +336,210 @@ func (m *Manager) Subscribe(buf int) (<-chan Event, func()) // Records + state c
 - **Live smoke, macOS** (manual `sudo` run by the user, scripted).
 - **TUI**: model-level unit tests (key handling, state transitions) against a fake manager.
 
-## 9. Out of scope (for now)
+## 9. Protocol analysis and passive asset identification
+
+### 9.1 Goal
+
+The receive path identifies the **make, model, firmware, serial number and
+role of the devices whose traffic is mirrored**, without ever sending a packet
+(no active probing). It decodes selected plain-text protocols one frame at a
+time, tracks flows, and merges identity "hints" into an asset inventory.
+Output is available per packet, per flow and per asset, in any combination.
+
+Analysis is **best effort**. Each frame is parsed on its own (no TCP stream
+reassembly yet). Messages that start inside a segment are skipped. Messages
+that continue past the segment, or come from truncated frames (ERSPAN T bit),
+are decoded as far as their bytes allow and marked `partial`.
+
+### 9.2 Pipeline
+
+```
+decapsulated frame → packet context (L2/L3/L4 + payload)
+   → flow table (update, direction, TCP state, transaction matching)
+   → parser registry (choose candidates, try in order, fail over)
+   → Result {protocol, confidence, info, detail, hints, transaction}
+   → Record.app (per packet) · Flow.app summary (per flow) · asset inventory (hints)
+```
+
+All of it runs in the receiver goroutine. The flow table and asset inventory
+are mutex-protected so UIs can take snapshots.
+
+### 9.3 Parser registry and failover
+
+Each parser declares the transports it handles (L2 EtherType/LLC, UDP, TCP)
+and default ports, and implements:
+
+- `Sniff(ctx) score` — a cheap signature check (0 = no, 100 = certain).
+- `Parse(ctx) (Result, error)` — a full decode, with a confidence in the result.
+
+Candidate order for a frame:
+1. the protocol already identified for this flow ("sticky");
+2. parsers whose configured ports match either endpoint;
+3. if `analysis.sniff` is on (default), every parser for the transport with a
+   sniff score ≥ 50, highest first.
+
+Candidates are tried in order. The first result with confidence ≥ 50 wins; a
+parse error or low confidence moves on to the next candidate. A flow becomes
+sticky after a result with confidence ≥ 80. After 5 consecutive failures the
+flow's protocol is cleared and detection starts again. Per-parser
+attempt/success/failure counters are exposed in statistics.
+
+Default ports (override per protocol in config or with `--port proto=p1,p2`):
+
+| Protocol | Transport | Default ports | Signature used when sniffing |
+|---|---|---|---|
+| LLDP | L2 EtherType 0x88CC | — | EtherType |
+| CDP | L2 SNAP 00000C/2000 | — | SNAP header |
+| DHCPv4 / DHCPv6 | UDP | 67, 68 / 546, 547 | magic cookie 0x63825363 / message type + option framing |
+| DNS, mDNS, LLMNR | UDP, TCP | 53, 5353, 5355 | header counts + question parse |
+| RADIUS | UDP | 1812, 1813, 1645, 1646, 3799 | code ∈ known set, length field = UDP payload length |
+| BACnet/IP, BACnet/Ethernet | UDP / L2 LLC SAP 0x82 | 47808–47823 | BVLC type 0x81 / NPDU version 1 |
+| Modbus/TCP | TCP | 502 | MBAP protocol ID 0, length consistent, valid function code |
+| HL7 v2 (MLLP) | TCP | 2575 | 0x0B then `MSH` + field separator |
+| DICOM UL | TCP | 104, 11112 | PDU type 1–7, PDU length plausible, protocol version 1 (A-ASSOCIATE) |
+| TLS (label only) | TCP | 443, 2762, 2083, 853, 6514 | ClientHello record header |
+
+gopacket supplies the decoders for LLDP, CDP, DHCPv4/v6, DNS and RADIUS,
+called directly on the selected payload. gopacket's global port→layer map is
+never modified. BACnet, Modbus, HL7, DICOM and the TLS ClientHello are decoded
+by hand-written passive parsers.
+
+### 9.4 Hints
+
+```go
+type Hint struct {
+    Subject    AssetRef // MAC and/or IP of the device described (may differ from the packet's sender)
+    Field      string   // controlled vocabulary, see below
+    Value      string
+    Source     string   // e.g. "lldp-med.model", "dhcp.opt60", "dicom.impl-version"
+    Confidence int      // 0-100
+}
+```
+
+Field vocabulary: `vendor`, `model`, `serial`, `hardware_version`,
+`firmware_version`, `software`, `software_version`, `os`, `hostname`,
+`device_name`, `device_type`, `location`, `asset_id`, `role`, `service`,
+`domain`, `fingerprint`, `user` (PII), `vlan`, `ip`, `mac`.
+
+Every frame also yields a `vendor` hint from the source MAC's OUI (IEEE
+registry) unless the MAC is locally administered (randomised), which is
+recorded as `mac_randomized`.
+
+### 9.5 Per-protocol extraction (identity fields decoded by default)
+
+| Protocol | Hints | Per-packet detail / transaction key |
+|---|---|---|
+| **LLDP** | chassis ID, port ID/description, system name → `hostname`, system description → `software`/`os`, capabilities → `device_type`, management address → `ip`. LLDP-MED inventory → `vendor`, `model`, `serial`, `hardware_version`, `firmware_version`, `software_version`, `asset_id`; LLDP-MED device class; 802.1 port VLAN; PROFINET/Cisco org TLVs where gopacket decodes them | — |
+| **CDP** | device ID → `hostname`, platform → `model`, software version, capabilities, addresses, native VLAN, VTP domain | — |
+| **DHCPv4** | chaddr is the subject (not the source MAC, which may be a relay). Opt 12 `hostname`, 81 FQDN, 60 vendor class → `device_type`/`vendor`, 77 user class, 61 client ID, 124/125 enterprise number → `vendor` (IANA PEN), opt 55 parameter-request list → `fingerprint` (raw, no database); ACK yiaddr binds IP ↔ MAC | msg type; txn = xid + chaddr (global scope) |
+| **DHCPv6** | DUID (LLT/LL → MAC; EN → enterprise number → `vendor`), opt 16 vendor class, 15 user class, 39 FQDN, ORO → `fingerprint` | msg type; txn = transaction ID + DUID |
+| **DNS / mDNS / LLMNR** | queried names → `domain` (sender is the querier). mDNS answers: host names, PTR service types → `service`, TXT records `model=`, `ty=`, `usb_MFG=`, `usb_MDL=`, `md=`, `manufacturer=` → `model`/`vendor`; `_device-info._tcp` | qname/qtype/rcode; txn = ID (flow scope) |
+| **RADIUS** | Calling-Station-Id (normalised MAC) is the subject; User-Name in MAC form → `mac`, else `user` (PII); Framed-IP/IPv6-Address binds IP ↔ MAC; NAS-Port-Type, Called-Station-Id (SSID), Tunnel-Private-Group-Id → `vlan`; EAP type; Cisco AV-pairs from device sensor (`cdp-tlv=`, `lldp-tlv=`, `dhcp-option=`, `http-tlv=`, `device-platform=`, `device-type=`) re-mapped to the hints of those protocols. The packet sender gets `role=radius-nas` plus NAS-Identifier / NAS-IP; the responder gets `role=radius-server`. User-Password, CHAP-Password, Tunnel-Password and MS-MPPE keys are never decoded or printed | code; txn = identifier + NAS endpoint; Accept/Reject/Challenge outcome |
+| **BACnet** | I-Am: device instance, vendor ID → `vendor` (ASHRAE table), max APDU, segmentation. ReadProperty(-Multiple)-ACK / WriteProperty on the device object: vendor-name (121), vendor-identifier (120), model-name (70), firmware-revision (44), application-software-version (12), object-name (77) → `device_name`, description (28), location (58), serial-number (372), protocol-revision (139). I-Have object names. Role from who sends confirmed requests | BVLC function, PDU type, service, invoke ID; txn = invoke ID (flow scope) |
+| **Modbus/TCP** | function 43/14 Read Device Identification: VendorName → `vendor`, ProductCode, MajorMinorRevision → `firmware_version`, VendorUrl, ProductName/ModelName → `model`, UserApplicationName. Function 17 Report Server ID (raw, printable portion). Roles `modbus-client` / `modbus-server`, unit IDs | function, unit, start address, quantity, exception code; register/coil values only with `--values`; txn = transaction ID |
+| **HL7 v2 / MLLP** | MSH-3/4 sending application and facility → `software`/`device_name`, MSH-5/6 receiving, MSH-12 version, MSH-18 charset. SFT-1..6 → `vendor`, `software_version`, `software`, binary ID. EQU-1 and OBX-18 equipment instance identifiers → `device_name`/`serial`. PID and other patient segments only with `--pii` | message type^trigger, control ID, MSA ack code; txn = control ID ↔ MSA-2 |
+| **DICOM UL** | A-ASSOCIATE-RQ/AC: calling/called AE titles → `device_name`, Implementation Class UID → `vendor` (curated UID-root table, plus IANA PEN for `1.3.6.1.4.1.<PEN>` roots), Implementation Version Name → `software_version`; proposed abstract syntaxes → `role` (e.g. `dicom-scu:CT Image Storage`). The association's presentation contexts and accepted transfer syntaxes are kept per flow. P-DATA command fragments: DIMSE command, message ID, status, affected SOP class. Data fragments: best-effort tag scan (implicit or explicit VR, per transfer syntax) for (0008,0060) Modality → `device_type`, (0008,0070) Manufacturer → `vendor`, (0008,1090) Model → `model`, (0018,1000) serial, (0018,1020) software versions, (0008,1010) station name, (0008,0080) institution. Patient module tags only with `--pii` | PDU type, DIMSE command; txn = message ID ↔ message ID being responded to |
+| **TLS** | ClientHello SNI → `domain`; labels the flow `tls` (DICOM-TLS, MLLP/TLS, RadSec, DoT, …) | SNI, record version |
+
+### 9.6 Flows
+
+- Key: ERSPAN session, VLAN, IP protocol, and the canonical (lower, higher)
+  endpoint pair. DHCP transactions are matched globally by xid + client
+  regardless of 5-tuple. L2 protocols (LLDP/CDP) produce no flows.
+- Client = sender of the first SYN (TCP) or, failing that, the endpoint with
+  the higher (ephemeral) port; ties go to the first sender seen.
+- Per flow: first/last seen; packets and bytes per direction; TCP flags seen;
+  handshake/close state; retransmission and out-of-order hints from per-direction
+  sequence tracking; ERSPAN sequence gaps observed while the flow was active;
+  application protocol, confidence and a protocol-specific summary (e.g.
+  DICOM AE titles and command counts, HL7 message types, Modbus function
+  histogram, DNS names queried); transactions matched/unanswered with
+  response time min/avg/max.
+- Lifecycle: TCP ends on RST, or FIN in both directions, or after 5 min idle.
+  UDP ends after 60 s idle. Every flow still active is emitted as an update
+  every 60 s. The table is capped at 100 000 flows; the least recently seen is
+  evicted early and counted. Time follows packet timestamps (so offline files
+  age correctly); live capture also advances on wall-clock ticks. All flows
+  are flushed at session end.
+
+### 9.7 Asset inventory
+
+- Asset key: MAC address. A MAC seen as the source of more than 8 distinct IPs
+  is classed as a **router**: it gets its own asset, and hints for IPs behind
+  it are keyed by IP. An IP-keyed asset merges into a MAC-keyed asset when a
+  binding appears (DHCP ACK, RADIUS Framed-IP, ARP, or direct L2 adjacency).
+- Each field keeps every distinct observed value with its sources, highest
+  confidence, count and first/last seen. The *best* value is the highest
+  confidence, then the most recent.
+- Assets also record IPs, protocols spoken, roles, VLANs, ERSPAN sessions and
+  first/last seen.
+- Inventory lives in memory and is exported as JSON (snapshot on demand and at
+  exit). Persistent storage is deferred to the web UI work.
+
+### 9.8 Reference data
+
+Embedded compressed snapshots, each overridable from a directory
+(`analysis.refdata_dir`) and refreshable with `make update-db`:
+
+| Table | Source | Used by |
+|---|---|---|
+| OUI (MA-L, MA-M, MA-S) | IEEE registration authority CSVs | every frame |
+| Enterprise numbers (PEN) | IANA `enterprise-numbers` | DHCP 124/125, DHCPv6 DUID-EN/vendor class, DICOM `1.3.6.1.4.1.` UID roots |
+| BACnet vendor IDs | ASHRAE assigned vendor ID list | BACnet I-Am / vendor-identifier |
+| DICOM implementation UID roots | curated in-repo list (vendor org roots) | DICOM Implementation Class UID |
+
+### 9.9 Configuration
+
+```yaml
+analysis:
+  enabled: true
+  sniff: true          # content heuristics beyond configured ports
+  pii: false           # patient identifiers (DICOM/HL7), RADIUS user names, EAP identities
+  values: false        # bulk process values (Modbus registers/coils, BACnet present-value)
+  ports: {}            # e.g. {dicom: [104, 4242], hl7: [2575, 6661]}; omitted protocols use defaults
+  tcp_idle: 5m
+  udp_idle: 60s
+  active_timeout: 60s
+  max_flows: 100000
+  router_ip_threshold: 8
+  refdata_dir: ""
+```
+
+CLI (`recv`): `--output packets,flows,assets` (default `packets`), `--app
+LIST` (only these protocols in packet/flow output), `--pii`, `--values`,
+`--no-analysis`, `--no-sniff`, `--port proto=p1,p2` (repeatable),
+`--assets FILE` (JSON inventory snapshot written at exit), `--flows FILE`
+(flow records as JSON lines). With `--json`, every line has a `kind` field:
+`packet`, `flow` or `asset`. Text output uses columns for packets,
+`FLOW …` lines for flows, and an asset table at exit.
+
+New packet-log columns: `app` (protocol) and `info` (one-line summary).
+
+### 9.10 UI and engine
+
+- Engine events gain `flow` and `asset` kinds. The Manager adds
+  `Flows(limit)` and `Assets()` snapshot queries. All new types are JSON-tagged
+  for the web UI.
+- TUI: the bottom pane has tabs **Packets | Flows | Assets** (`1`/`2`/`3`).
+  `enter` on an asset opens a detail view listing every field, value, source
+  and confidence. `/` filters by protocol.
+
+### 9.11 Testing
+
+- Per parser: crafted packets checked against tshark's dissector (the
+  conformance oracle, run with the relevant decode-as/port preferences), plus
+  truncation, partial-PDU, garbage and fuzz-style "never panic" tests.
+- Registry: failover order, stickiness, re-detection, port overrides.
+- Flows: lifecycle, direction inference, timeouts, eviction, transaction matching.
+- Assets: subject resolution, router detection, merging, best-value selection.
+- End-to-end: crafted multi-protocol pcap → `recv --read` → expected assets.
+  The Linux live suite replays it through `send --read` across the veth topology.
+
+## 10. Out of scope (for now)
 
 ERSPAN Type I and Type III, RSPAN, multiple interfaces/destinations per run,
 rate limiting and sampling, encryption, timed (realtime) pcap replay.
-Web UI is deferred but designed for (§7).
+Active probing of any kind. TCP stream reassembly and reassembly of
+fragmented *inner* (mirrored) IP packets. DHCP fingerprint classification
+(raw fingerprints only). Persistent asset storage.
+Web UI is deferred but designed for (§7, §9.10).

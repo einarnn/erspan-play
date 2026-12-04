@@ -31,3 +31,21 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
   protocol-unreachable) when the packet is actually queued, so the receiver's
   suppression sockets must be drained. Found by the live integration test on
   kernel 7.2.
+
+## Phase 2 — protocol analysis and passive asset identification (SPECIFICATION §9)
+
+| # | Step | Verification | Status |
+|---|---|---|---|
+| 11 | `internal/analysis` core: packet context, Result/Hint/Txn types, Parser interface, registry with port/sniff ordering, failover and stickiness; `analysis` config section; `Record.app`/`info` plumbing in receiver | Registry unit tests with fake parsers (order, failover, sticky, re-detect, port overrides); config tests | ☐ |
+| 12 | Flow table: keys, direction inference, TCP state, retrans/out-of-order hints, timeouts, active updates, eviction, transaction matching + RTT, flow records | Unit tests over synthetic packet sequences incl. timeouts and eviction | ☐ |
+| 13 | `internal/refdata`: embedded OUI, IANA PEN, BACnet vendor IDs, DICOM UID roots; override dir; `make update-db` | Lookup tests; snapshot sizes sane | ☐ |
+| 14 | gopacket-backed parsers: LLDP (+MED/802.1), CDP, DHCPv4/v6, DNS/mDNS/LLMNR (+DNS over TCP), RADIUS (+Cisco device-sensor AV-pairs) | Per-parser tests on crafted packets cross-checked with tshark | ☐ |
+| 15 | BACnet/IP + BACnet/Ethernet parser (BVLC/NPDU/APDU, I-Am, ReadProperty(-Multiple)/WriteProperty device-object properties) | tshark-checked crafted packets; truncation/garbage | ☐ |
+| 16 | Modbus/TCP parser (MBAP, functions, exceptions, 43/14 device identification, 17 report server ID) | tshark-checked; multi-ADU segments | ☐ |
+| 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☐ |
+| 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☐ |
+| 19 | TLS ClientHello SNI labelling | Unit tests; tshark-checked | ☐ |
+| 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests | ☐ |
+| 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☐ |
+| 22 | TUI: Packets/Flows/Assets tabs, asset detail, protocol filter | Model tests; render-fit tests; manual run | ☐ |
+| 23 | Docs (README, spec touch-ups) and Linux live suite extension (replay crafted multi-protocol pcap through the veth topology) | `make test`, `make integration` | ☐ |
