@@ -1,0 +1,48 @@
+internal/analysis/parsers/tls/tls.go
+  s_91c7a032cd9287::t_22323da5349b70 1-108,110-126,130,136-143,145-147,149-150,152,165-189,192-193,209,218,222,224-225,229-233,235-258,263-281,288-324,328-336,338-352,354-355,357-358,360-392
+  s_91c7a032cd9287::t_dbd99ba9c5ac96 353,356,359
+  s_91c7a032cd9287::t_d451b2928fd964 109,127-129,131-135,144,156,161,190-191,194-208,210-217,219-221,223,226-228,234,285
+  s_91c7a032cd9287::t_de0c9c6ed58cbf 259-262
+  s_91c7a032cd9287::t_70ed6f7085a850 325-327
+  s_91c7a032cd9287::t_d6a195ebb2f12a 148,151,153-155,157-160,162-164,282-284,286-287,337
+internal/analysis/parsers/tls/fuzz_test.go
+  s_91c7a032cd9287::t_de0c9c6ed58cbf 1-43
+internal/analysis/parsers/tls/hello.go
+  s_91c7a032cd9287::t_dbd99ba9c5ac96 9-10,99,148
+  s_91c7a032cd9287::t_de6a5cdaa84338 263-266
+  s_91c7a032cd9287::t_8389cbcc58d1f6 164,217,253
+  s_91c7a032cd9287::t_d2701dd4ad5700 1-8,11-98,100-147,149-163,165-216,218-252,254-262,267-295
+internal/analysis/parsers/all/all.go
+  s_91c7a032cd9287::t_de6a5cdaa84338 16,33
+SPECIFICATION.md
+  s_91c7a032cd9287::t_d8824b895d1117 350-353,401,407-408,456,563-564,567-586
+PLAN.md
+  s_91c7a032cd9287::t_d8824b895d1117 47,86-97
+internal/analysis/parsers/tls/cert.go
+  s_91c7a032cd9287::t_0b84aeaf026182 1-125
+internal/analysis/parsers/all/all_test.go
+  s_91c7a032cd9287::t_de6a5cdaa84338 22,47
+internal/analysis/parsers/tls/tls_test.go
+  s_91c7a032cd9287::t_dbd99ba9c5ac96 462-471
+  s_91c7a032cd9287::t_e358b1d8a3ded4 1-49,53-57,61-117,121-219,221-223,225-254,257-353,357-390,394-399,404-461
+  s_91c7a032cd9287::t_70ed6f7085a850 255-256,355-356,391-393,400-403
+  s_91c7a032cd9287::t_bc784ddb989fc0 354
+  s_91c7a032cd9287::t_de6a5cdaa84338 50-52,58-60,118-120
+  s_91c7a032cd9287::t_d451b2928fd964 220,224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "242b7ed7a4e3caa261ba4039db95ae837c607663",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
