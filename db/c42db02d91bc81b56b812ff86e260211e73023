@@ -1,0 +1,32 @@
+internal/analysis/parsers/modbus/modbus_test.go
+  s_91c7a032cd9287::t_d5a15614da86af 1-177
+internal/analysis/parsers/modbus/fuzz_test.go
+  s_91c7a032cd9287::t_36622137d00970 16-17
+  s_91c7a032cd9287::t_d5a15614da86af 1-15,18-23
+internal/analysis/parsers/modbus/modbus.go
+  s_91c7a032cd9287::t_b9fbaec23a1ed0 1-362
+PLAN.md
+  s_91c7a032cd9287::t_e164ebc69a0875 44,70-73
+internal/analysis/parsers/all/all_test.go
+  s_91c7a032cd9287::t_db152d6f2f8d4d 22,45
+internal/analysis/parsers/all/all.go
+  s_91c7a032cd9287::t_db152d6f2f8d4d 12,27
+SPECIFICATION.md
+  s_91c7a032cd9287::t_e164ebc69a0875 452,481-484
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dbc42db02d91bc81b56b812ff86e260211e73023",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
