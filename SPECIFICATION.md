@@ -416,12 +416,23 @@ type Hint struct {
     Source     string   // e.g. "lldp-med.model", "dhcp.opt60", "dicom.impl-version"
     Confidence int      // 0-100
 }
+
+type AssetRef struct {
+    MAC, IP string
+    Sub     string // device reached through MAC/IP, e.g. "bacnet:5:0a" (BACnet network 5, MS/TP address 0x0a)
+}
 ```
+
+`Sub` exists because many identifiable devices are not on the IP network
+themselves: BACnet MS/TP controllers behind a BACnet router, serial Modbus
+units behind a TCP gateway. Their frames carry the gateway's MAC and IP;
+without `Sub`, every device behind a gateway would collapse into the gateway.
 
 Field vocabulary: `vendor`, `model`, `serial`, `hardware_version`,
 `firmware_version`, `software`, `software_version`, `os`, `hostname`,
 `device_name`, `device_type`, `location`, `asset_id`, `role`, `service`,
-`domain`, `fingerprint`, `user` (PII), `vlan`, `ip`, `mac`.
+`domain`, `fingerprint`, `user` (PII), `vlan`, `ip`, `mac`, `device_id`
+(protocol-level device identifier, e.g. `bacnet:1234`).
 
 Every frame also yields a `vendor` hint from the source MAC's OUI (IEEE
 registry) unless the MAC is locally administered (randomised), which is
@@ -437,7 +448,7 @@ recorded as `mac_randomized`.
 | **DHCPv6** | DUID (Ethernet LLT/LL → subject MAC; EN → enterprise number → `vendor`), opt 16 vendor class → `vendor` (PEN) + `software`, 39 FQDN → `hostname`, ORO → `fingerprint`, 15 user class in detail; Reply IA_NA addresses → `ip`. Relay-forward/reply messages are unwrapped | msg type; txn = transaction ID + DUID |
 | **DNS / mDNS / LLMNR** | unicast queried names (not reverse lookups) → `domain` (sender is the querier, low confidence); unicast responders → `role=dns-server`. mDNS and LLMNR answers describe the responder: A/AAAA/SRV/reverse-PTR names → `hostname` and `ip`, PTR service types → `service`, service instance names → `device_name`, TXT `model=`, `md=`, `ty=`, `mdl=`, `usb_MDL=` → `model`, `manufacturer=`, `mfg=`, `usb_MFG=` → `vendor`, `fn=` → `device_name` (covers `_device-info._tcp`) | qname/qtype/rcode; txn = ID (flow scope) |
 | **RADIUS** | Calling-Station-Id (normalised MAC, or IP for VPN) is the subject, else a MAC-form User-Name (MAB); responses are attributed via the request with the same identifier in the flow. User-Name / EAP identity: `host/…` → `hostname`, MAC form → shown, anything else → `user` (PII, only with `--pii`). Framed-IP/IPv6-Address → `ip`; Tunnel-Private-Group-Id → `vlan`; NAS-Port-Type, Called-Station-Id SSID, EAP code/type, Acct-Status-Type in detail; Cisco AV-pairs from device sensor (`cdp-tlv=`, `lldp-tlv=`, `dhcp-option=`, `http-tlv=`, `device-platform=`, `device-platform-version=`, `device-type=`) re-mapped to the hints of those protocols. The binary TLV framing after `cdp-tlv=` etc. is decoded leniently (2-byte type + 2-byte length, or the protocol's native header) and has not yet been checked against a real NAS capture. The packet sender gets `role=radius-nas` plus NAS-Identifier / NAS-IP; the responder gets `role=radius-server`. User-Password, CHAP-Password, Tunnel-Password and MS-MPPE keys are never decoded or printed | code; txn = identifier + NAS endpoint; Accept/Reject/Challenge outcome |
-| **BACnet** | I-Am: device instance, vendor ID → `vendor` (ASHRAE table), max APDU, segmentation. ReadProperty(-Multiple)-ACK / WriteProperty on the device object: vendor-name (121), vendor-identifier (120), model-name (70), firmware-revision (44), application-software-version (12), object-name (77) → `device_name`, description (28), location (58), serial-number (372), protocol-revision (139). I-Have object names. Role from who sends confirmed requests | BVLC function, PDU type, service, invoke ID; txn = invoke ID (flow scope) |
+| **BACnet** | I-Am: device instance → `device_id`, vendor ID → `vendor` (ASHRAE table), max APDU, segmentation. ReadProperty(-Multiple)-ACK (subject: responder) / WriteProperty (subject: target) on the device object: vendor-name (121) → `vendor`, vendor-identifier (120) → `vendor` (table), model-name (70) → `model`, firmware-revision (44) → `firmware_version`, application-software-version (12) → `software_version`, object-name (77) → `device_name`, location (58) → `location`, serial-number (372) → `serial`; description (28), protocol-revision (139) in detail. I-Have object names in detail. NPDU SNET/SADR: sender gets `role=bacnet-router`, device hints go to `Sub=bacnet:NET:ADDR`; Forwarded-NPDU: the originating B/IP address is the subject, the sender gets `role=bacnet-bbmd`; I-Am-Router-To-Network → `role=bacnet-router`. Confirmed-request senders → `bacnet-client`, responders → `bacnet-server`. Other objects' properties (present-value etc.) only with `--values`. Segmented messages: first segment only | BVLC function, NPDU network message, PDU type, service, invoke ID, object/property, error class/code; txn = invoke ID + remote network address (flow scope) |
 | **Modbus/TCP** | function 43/14 Read Device Identification: VendorName → `vendor`, ProductCode, MajorMinorRevision → `firmware_version`, VendorUrl, ProductName/ModelName → `model`, UserApplicationName. Function 17 Report Server ID (raw, printable portion). Roles `modbus-client` / `modbus-server`, unit IDs | function, unit, start address, quantity, exception code; register/coil values only with `--values`; txn = transaction ID |
 | **HL7 v2 / MLLP** | MSH-3/4 sending application and facility → `software`/`device_name`, MSH-5/6 receiving, MSH-12 version, MSH-18 charset. SFT-1..6 → `vendor`, `software_version`, `software`, binary ID. EQU-1 and OBX-18 equipment instance identifiers → `device_name`/`serial`. PID and other patient segments only with `--pii` | message type^trigger, control ID, MSA ack code; txn = control ID ↔ MSA-2 |
 | **DICOM UL** | A-ASSOCIATE-RQ/AC: calling/called AE titles → `device_name`, Implementation Class UID → `vendor` (curated UID-root table, plus IANA PEN for `1.3.6.1.4.1.<PEN>` roots), Implementation Version Name → `software_version`; proposed abstract syntaxes → `role` (e.g. `dicom-scu:CT Image Storage`). The association's presentation contexts and accepted transfer syntaxes are kept per flow. P-DATA command fragments: DIMSE command, message ID, status, affected SOP class. Data fragments: best-effort tag scan (implicit or explicit VR, per transfer syntax) for (0008,0060) Modality → `device_type`, (0008,0070) Manufacturer → `vendor`, (0008,1090) Model → `model`, (0018,1000) serial, (0018,1020) software versions, (0008,1010) station name, (0008,0080) institution. Patient module tags only with `--pii` | PDU type, DIMSE command; txn = message ID ↔ message ID being responded to |
@@ -466,7 +477,8 @@ recorded as `mac_randomized`.
 
 ### 9.7 Asset inventory
 
-- Asset key: MAC address. A MAC seen as the source of more than 8 distinct IPs
+- Asset key: MAC address, plus `Sub` for devices behind a gateway (these are
+  distinct assets linked to their gateway). A MAC seen as the source of more than 8 distinct IPs
   is classed as a **router**: it gets its own asset, and hints for IPs behind
   it are keyed by IP. An IP-keyed asset merges into a MAC-keyed asset when a
   binding appears (DHCP ACK, RADIUS Framed-IP, ARP, or direct L2 adjacency).

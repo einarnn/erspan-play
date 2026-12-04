@@ -19,7 +19,7 @@ func TestNoPanicsOnGarbage(t *testing.T) {
 	for _, p := range ps {
 		names[p.Name()] = true
 	}
-	for _, want := range []string{"lldp", "cdp", "dhcp", "dns", "radius"} {
+	for _, want := range []string{"lldp", "cdp", "dhcp", "dns", "radius", "bacnet"} {
 		if !names[want] {
 			t.Errorf("parser %s not registered", want)
 		}
@@ -33,13 +33,17 @@ func TestNoPanicsOnGarbage(t *testing.T) {
 		if len(b) > 240 && i%2 == 0 {
 			copy(b[236:], []byte{0x63, 0x82, 0x53, 0x63}) // DHCP cookie
 		}
+		if len(b) > 6 && i%4 == 1 {
+			b[0], b[1], b[4] = 0x81, byte(i%13), 0x01 // BVLC + NPDU version
+		}
 		if len(b) > 4 && i%3 == 0 {
 			b[2], b[3] = byte(len(b)>>8), byte(len(b)) // RADIUS length
 		}
 		pks := []*analysis.Packet{
-			{Transport: analysis.TransportUDP, SrcPort: 40000, DstPort: []uint16{53, 67, 547, 1812, 5353}[i%5], Payload: b, L4Len: len(b) + i%2},
+			{Transport: analysis.TransportUDP, SrcPort: 40000, DstPort: []uint16{53, 67, 547, 1812, 5353, 47808}[i%6], Payload: b, L4Len: len(b) + i%2},
 			{Transport: analysis.TransportTCP, SrcPort: 40000, DstPort: 53, Payload: b, TCP: &layers.TCP{}},
 			{Transport: analysis.TransportL2, EtherType: layers.EthernetTypeLinkLayerDiscovery, L2Payload: b},
+			{Transport: analysis.TransportL2, LLC: &layers.LLC{DSAP: 0x82, SSAP: 0x82}, L2Payload: append([]byte{1}, b...)},
 			{Transport: analysis.TransportL2, SNAP: &layers.SNAP{OrganizationalCode: []byte{0, 0, 0x0c}, Type: layers.EthernetTypeCiscoDiscovery}, L2Payload: b},
 		}
 		for _, pk := range pks {

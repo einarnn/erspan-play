@@ -12,7 +12,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 5 | `internal/sender`: pipeline, truncation, seq, VLAN/COS/En, stats | Fake transport → pcap → tshark asserts all fields; truncation + T bit tests | ☑ |
 | 6 | `internal/receiver`: decap, IPv4/IPv6 reassembly, filters, seq tracking, Record extraction, pcap writer | Unit tests per feature; offline end-to-end sender→pcap→receiver | ☑ |
 | 7 | `internal/engine` Manager + `cmd/erspan` headless CLI (`send`, `recv`, `ifaces`, `version`) | Manager lifecycle/fan-out tests with fakes; CLI flag/config merge tests | ☑ |
-| 8 | Linux live integration in privileged container; macOS sudo smoke script | `make integration` passes in container; macOS script run by user | ◐ (Linux ☑, macOS pending user sudo run) |
+| 8 | Linux live integration in privileged container; macOS sudo smoke script | `make integration` passes in container; macOS script run by user | ☑ |
 | 9 | `internal/tui`: config form, interface picker, stats, packet log, columns, save/load | Model unit tests; manual run | ☑ |
 | 10 | README completion, final polish | Full test suite green; README walkthrough reproduced | ☑ |
 
@@ -40,7 +40,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 12 | Flow table: keys, direction inference, TCP state, retrans/out-of-order hints, timeouts, active updates, eviction, transaction matching + RTT, flow records | Unit tests over synthetic packet sequences incl. timeouts and eviction | ☑ |
 | 13 | `internal/refdata`: embedded OUI, IANA PEN, BACnet vendor IDs, DICOM UID roots; override dir; `make update-db` | Lookup tests; snapshot sizes sane | ☑ |
 | 14 | gopacket-backed parsers: LLDP (+MED/802.1), CDP, DHCPv4/v6, DNS/mDNS/LLMNR (+DNS over TCP), RADIUS (+Cisco device-sensor AV-pairs) | Per-parser tests on crafted packets cross-checked with tshark | ☑ |
-| 15 | BACnet/IP + BACnet/Ethernet parser (BVLC/NPDU/APDU, I-Am, ReadProperty(-Multiple)/WriteProperty device-object properties) | tshark-checked crafted packets; truncation/garbage | ☐ |
+| 15 | BACnet/IP + BACnet/Ethernet parser (BVLC/NPDU/APDU, I-Am, ReadProperty(-Multiple)/WriteProperty device-object properties) | tshark-checked crafted packets; truncation/garbage | ☑ |
 | 16 | Modbus/TCP parser (MBAP, functions, exceptions, 43/14 device identification, 17 report server ID) | tshark-checked; multi-ADU segments | ☐ |
 | 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☐ |
 | 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☐ |
@@ -63,3 +63,7 @@ Phase 2 notes:
   when one is available.
 - tshark field gotchas: CDP addresses are `cdp.nrgyz.ip_address`; RADIUS
   Framed-IP is `radius.Framed-IP-Address` (the underscore variant stays empty).
+- Step 15: BACnet tags, NPDU and services are hand-decoded and fuzzed
+  (`go test -fuzz FuzzParse ./internal/analysis/parsers/bacnet/`). Routed
+  devices introduced `AssetRef.Sub`; step 20 must key assets by MAC/IP + Sub.
+  BACnet/IPv6 (BVLC type 0x82) and BACnet/SC are not decoded.

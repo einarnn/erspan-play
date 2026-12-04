@@ -40,10 +40,13 @@ type Options struct {
 }
 
 // AssetRef identifies the device a hint describes. MAC is lower-case,
-// colon-separated; either field may be empty.
+// colon-separated; either field may be empty. Sub names a device reached
+// through the MAC/IP (a BACnet router or Modbus gateway), e.g.
+// "bacnet:5:0a" for network 5, MS/TP address 0x0a.
 type AssetRef struct {
 	MAC string `json:"mac,omitempty"`
 	IP  string `json:"ip,omitempty"`
+	Sub string `json:"sub,omitempty"`
 }
 
 // Hint is one observed identity attribute of a device.
