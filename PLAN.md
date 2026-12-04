@@ -43,7 +43,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 15 | BACnet/IP + BACnet/Ethernet parser (BVLC/NPDU/APDU, I-Am, ReadProperty(-Multiple)/WriteProperty device-object properties) | tshark-checked crafted packets; truncation/garbage | ☑ |
 | 16 | Modbus/TCP parser (MBAP, functions, exceptions, 43/14 device identification, 17 report server ID) | tshark-checked; multi-ADU segments | ☑ |
 | 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☑ |
-| 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☐ |
+| 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☑ |
 | 19 | TLS ClientHello SNI labelling | Unit tests; tshark-checked | ☐ |
 | 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests | ☐ |
 | 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☐ |
@@ -75,3 +75,11 @@ Phase 2 notes:
   delimiters remembered from the flow's last MSH; partial lines at segment
   boundaries are dropped rather than half-parsed. PRT (v2.7+ device
   participation) is not decoded yet.
+- Step 18: DICOM dataset attributes describe the acquiring device; senders
+  storing from more than one device are marked `dicom-forwarder` (step 20
+  must drop their `dicom.dataset.*` hints). Mid-PDU segments of a known
+  association are accepted and pattern-scanned so large transfers don't
+  break stickiness. tshark only decodes P-DATA within a seen association
+  with consistent TCP sequence numbers, and shows dataset tags as text
+  items, not fields: the test compares against `tshark -V`. Deflated and
+  big-endian datasets are not scanned.

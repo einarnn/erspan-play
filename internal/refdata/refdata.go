@@ -164,23 +164,24 @@ func (db *DB) BACnetVendor(id uint32) string { return db.bacnet[id] }
 // UIDOrg maps a DICOM UID (e.g. an Implementation Class UID) to the
 // organisation owning its root: longest curated prefix, else the IANA PEN for
 // 1.3.6.1.4.1.<n> roots. UUID-derived (2.25.*) and unknown roots return "".
-func (db *DB) UIDOrg(uid string) string {
-	best, org := 0, ""
+func (db *DB) UIDOrg(uid string) (org string, toolkit bool) {
+	best, val := 0, ""
 	for root, o := range db.dicomRoots {
 		if len(root) > best && (uid == root || strings.HasPrefix(uid, root+".")) {
-			best, org = len(root), o
+			best, val = len(root), o
 		}
 	}
-	if org != "" {
-		return org
+	if val != "" {
+		org, kind, _ := strings.Cut(val, "\t")
+		return strings.TrimSpace(org), strings.TrimSpace(kind) == "toolkit"
 	}
 	if rest, ok := strings.CutPrefix(uid, "1.3.6.1.4.1."); ok {
 		num, _, _ := strings.Cut(rest, ".")
 		if n, err := strconv.ParseUint(num, 10, 32); err == nil {
-			return db.pen[uint32(n)]
+			return db.pen[uint32(n)], false
 		}
 	}
-	return ""
+	return "", false
 }
 
 // Sizes reports table entry counts.

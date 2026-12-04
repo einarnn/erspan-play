@@ -19,7 +19,7 @@ func TestNoPanicsOnGarbage(t *testing.T) {
 	for _, p := range ps {
 		names[p.Name()] = true
 	}
-	for _, want := range []string{"lldp", "cdp", "dhcp", "dns", "radius", "bacnet", "modbus", "hl7"} {
+	for _, want := range []string{"lldp", "cdp", "dhcp", "dns", "radius", "bacnet", "modbus", "hl7", "dicom"} {
 		if !names[want] {
 			t.Errorf("parser %s not registered", want)
 		}
@@ -43,6 +43,7 @@ func TestNoPanicsOnGarbage(t *testing.T) {
 			{Transport: analysis.TransportUDP, SrcPort: 40000, DstPort: []uint16{53, 67, 547, 1812, 5353, 47808}[i%6], Payload: b, L4Len: len(b) + i%2},
 			{Transport: analysis.TransportTCP, SrcPort: 40000, DstPort: 53, Payload: b, TCP: &layers.TCP{}},
 			{Transport: analysis.TransportTCP, SrcPort: 40000, DstPort: 2575, Payload: append([]byte("\x0bMSH|^~\\&|"), b...), TCP: &layers.TCP{}},
+			{Transport: analysis.TransportTCP, SrcPort: 40000, DstPort: 104, Payload: append([]byte{4, 0, 0, 0, 1, 0}, b...), TCP: &layers.TCP{}},
 			{Transport: analysis.TransportTCP, SrcPort: 502, DstPort: 40000, Payload: append([]byte{0, 1, 0, 0, 0, byte(len(b) + 1)}, b...), TCP: &layers.TCP{}},
 			{Transport: analysis.TransportL2, EtherType: layers.EthernetTypeLinkLayerDiscovery, L2Payload: b},
 			{Transport: analysis.TransportL2, LLC: &layers.LLC{DSAP: 0x82, SSAP: 0x82}, L2Payload: append([]byte{1}, b...)},

@@ -33,6 +33,7 @@ type Frame struct {
 	SrcPort        uint16
 	DstPort        uint16
 	TCPSyn, TCPAck bool
+	Seq, Ack       uint32 // TCP sequence/acknowledgement numbers
 	PayloadLen     int
 	Payload        []byte // used instead of PayloadLen filler when set
 }
@@ -89,7 +90,8 @@ func (f Frame) Build(t testing.TB) []byte {
 	}
 	switch f.Proto {
 	case "tcp":
-		tcp := &layers.TCP{SrcPort: layers.TCPPort(f.SrcPort), DstPort: layers.TCPPort(f.DstPort), SYN: f.TCPSyn, ACK: f.TCPAck, Window: 1024}
+		tcp := &layers.TCP{SrcPort: layers.TCPPort(f.SrcPort), DstPort: layers.TCPPort(f.DstPort), SYN: f.TCPSyn, ACK: f.TCPAck, Window: 1024,
+			Seq: f.Seq, Ack: f.Ack}
 		_ = tcp.SetNetworkLayerForChecksum(netLayer)
 		inner = append(inner, tcp)
 	case "udp":

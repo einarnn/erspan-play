@@ -1,6 +1,7 @@
 package refdata
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -22,12 +23,19 @@ func TestEmbedded(t *testing.T) {
 		t.Fatalf("sizes %v", sz)
 	}
 	cases := map[string]string{
-		db.Vendor(mac("00:00:0c:12:34:56")):      "Cisco Systems, Inc",
-		db.Enterprise(9):                         "ciscoSystems",
-		db.BACnetVendor(5):                       "Johnson Controls, Inc.",
-		db.UIDOrg("1.2.840.113619.6.374"):        "GE Healthcare",
-		db.UIDOrg("1.2.276.0.7230010.3.0.3.6.6"): "OFFIS DCMTK",
-		db.UIDOrg("1.3.6.1.4.1.9.1.2"):           "ciscoSystems",
+		db.Vendor(mac("00:00:0c:12:34:56")): "Cisco Systems, Inc",
+		db.Enterprise(9):                    "ciscoSystems",
+		db.BACnetVendor(5):                  "Johnson Controls, Inc.",
+	}
+	for uid, want := range map[string]string{
+		"1.2.840.113619.6.374":        "GE Healthcare|false",
+		"1.2.276.0.7230010.3.0.3.6.6": "OFFIS DCMTK|true",
+		"1.3.6.1.4.1.9.1.2":           "ciscoSystems|false",
+	} {
+		org, tk := db.UIDOrg(uid)
+		if got := fmt.Sprintf("%s|%v", org, tk); got != want {
+			t.Errorf("UIDOrg(%s) = %s, want %s", uid, got, want)
+		}
 	}
 	for got, want := range cases {
 		if got != want {
@@ -47,7 +55,7 @@ func TestEmbedded(t *testing.T) {
 		t.Error("U/L bit detection")
 	}
 	for _, uid := range []string{"2.25.1234", "1.2.3.4", "1.2.840.1136199"} { // last: prefix boundary
-		if v := db.UIDOrg(uid); v != "" {
+		if v, _ := db.UIDOrg(uid); v != "" {
 			t.Errorf("UIDOrg(%s) = %q", uid, v)
 		}
 	}

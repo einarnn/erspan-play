@@ -7,6 +7,7 @@ import (
 	"erspan-generator/internal/analysis/parsers/bacnet"
 	"erspan-generator/internal/analysis/parsers/cdp"
 	"erspan-generator/internal/analysis/parsers/dhcp"
+	"erspan-generator/internal/analysis/parsers/dicom"
 	"erspan-generator/internal/analysis/parsers/dns"
 	"erspan-generator/internal/analysis/parsers/hl7"
 	"erspan-generator/internal/analysis/parsers/lldp"
@@ -27,5 +28,6 @@ func Parsers(db *refdata.DB) []analysis.Parser {
 		bacnet.New(db),
 		modbus.New(),
 		hl7.New(),
+		dicom.New(db),
 	}
 }
