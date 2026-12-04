@@ -1,0 +1,22 @@
+SPECIFICATION.md
+  s_91c7a032cd9287::t_87c129468d1525 299,339-538,542-545
+  s_91c7a032cd9287::t_cca991eb24538c 296-298
+PLAN.md
+  s_91c7a032cd9287::t_d4cefeb13a5ad7 34-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c134786591059ea0a22e315fb1991836acc3be1",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
