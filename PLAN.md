@@ -42,7 +42,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 14 | gopacket-backed parsers: LLDP (+MED/802.1), CDP, DHCPv4/v6, DNS/mDNS/LLMNR (+DNS over TCP), RADIUS (+Cisco device-sensor AV-pairs) | Per-parser tests on crafted packets cross-checked with tshark | ☑ |
 | 15 | BACnet/IP + BACnet/Ethernet parser (BVLC/NPDU/APDU, I-Am, ReadProperty(-Multiple)/WriteProperty device-object properties) | tshark-checked crafted packets; truncation/garbage | ☑ |
 | 16 | Modbus/TCP parser (MBAP, functions, exceptions, 43/14 device identification, 17 report server ID) | tshark-checked; multi-ADU segments | ☑ |
-| 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☐ |
+| 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☑ |
 | 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☐ |
 | 19 | TLS ClientHello SNI labelling | Unit tests; tshark-checked | ☐ |
 | 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests | ☐ |
@@ -71,3 +71,7 @@ Phase 2 notes:
   ambiguity (native device on unit 1 vs. gateway with one serial device) is
   resolved in step 20 by folding a lone Modbus sub-device into its parent
   unless the parent has `role=modbus-gateway`. Fuzzed like BACnet.
+- Step 17: HL7 continuation segments are decoded per segment using the
+  delimiters remembered from the flow's last MSH; partial lines at segment
+  boundaries are dropped rather than half-parsed. PRT (v2.7+ device
+  participation) is not decoded yet.
