@@ -1,0 +1,35 @@
+internal/analysis/parsers/all/all.go
+  s_91c7a032cd9287::t_d865e0cf4219ef 11,29
+internal/analysis/parsers/hl7/hl7.go
+  s_91c7a032cd9287::t_3d80b2f07c5217 210-212
+  s_91c7a032cd9287::t_9b42679d3063d3 132-136,155-156,158-165,191,215,259-260,263
+  s_91c7a032cd9287::t_7839c58ab95779 1-131,137-154,157,166-190,192-209,213-214,216-258,261-262,264-333
+internal/analysis/parsers/hl7/fuzz_test.go
+  s_91c7a032cd9287::t_3d80b2f07c5217 11
+  s_91c7a032cd9287::t_edd79165c6c9cc 1-10,12-23
+SPECIFICATION.md
+  s_91c7a032cd9287::t_0c7339827bca06 453
+internal/analysis/parsers/hl7/hl7_test.go
+  s_91c7a032cd9287::t_3d80b2f07c5217 118
+  s_91c7a032cd9287::t_edd79165c6c9cc 1-117,119-140
+PLAN.md
+  s_91c7a032cd9287::t_0c7339827bca06 45,74-77
+internal/analysis/parsers/all/all_test.go
+  s_91c7a032cd9287::t_d865e0cf4219ef 22,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "981f3e44204c1348e9fac50570f4cc4383eee3e9",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
