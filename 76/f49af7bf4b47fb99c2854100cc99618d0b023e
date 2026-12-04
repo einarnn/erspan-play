@@ -1,0 +1,73 @@
+internal/analysis/parsers/radius/radius_test.go
+  s_91c7a032cd9287::t_750faf8ef04b4c 1-154,156,158-198
+  s_91c7a032cd9287::t_5184f98ebdfa2c 155,157
+internal/analysis/text.go
+  s_91c7a032cd9287::t_75968fa0dacdb4 1-44
+internal/receiver/receiver_test.go
+  s_91c7a032cd9287::t_7c00821d2a1146 335-351
+SPECIFICATION.md
+  s_91c7a032cd9287::t_963cffdabba5d2 402-406,434-439
+PLAN.md
+  s_91c7a032cd9287::t_97a4aa75d1f808 42,52-65
+internal/analysis/parsers/dns/dns_test.go
+  s_91c7a032cd9287::t_5555c9c28c7e2f 1-127
+internal/analysis/parsers/dhcp/dhcp.go
+  s_91c7a032cd9287::t_6e894b869165a3 33-35
+  s_91c7a032cd9287::t_40690441944ab8 1-32,36-163,167-221
+  s_91c7a032cd9287::t_66901978573f7e 164-166
+internal/testutil/testutil.go
+  s_91c7a032cd9287::t_75968fa0dacdb4 37,108-110
+internal/analysis/parsers/all/all.go
+  s_91c7a032cd9287::t_00ff5a1e6f54c2 5-13,15-24
+internal/analysis/parsers/dns/dns.go
+  s_91c7a032cd9287::t_75d0c8b3ad41c4 1-267
+internal/analysis/parsers/cdp/cdp.go
+  s_91c7a032cd9287::t_f48b2044eccc8d 1-7,9-93,95-98,100-119,155
+  s_91c7a032cd9287::t_63d2d185e17d09 8,94,99,120-154
+internal/analysis/parsers/dhcp/dhcpv6.go
+  s_91c7a032cd9287::t_66901978573f7e 145-147
+  s_91c7a032cd9287::t_b689bd876a037a 1-144,148-229
+internal/analysis/types.go
+  s_91c7a032cd9287::t_75968fa0dacdb4 78-79,81-82
+internal/analysis/parsers/radius/radius.go
+  s_91c7a032cd9287::t_a7aa97186edefa 1-334
+internal/analysis/parsers/all/all_test.go
+  s_91c7a032cd9287::t_62e31a593db7ec 1-71
+internal/receiver/receiver.go
+  s_91c7a032cd9287::t_ad24bbfb45d803 28
+  s_91c7a032cd9287::t_00ff5a1e6f54c2 115-122
+internal/analysis/parsers/dhcp/dhcp_test.go
+  s_91c7a032cd9287::t_66901978573f7e 67,126,170
+  s_91c7a032cd9287::t_e2d20b49e5ea2e 1-66,68-125,127-169,171-207
+internal/analysis/parsers/cdp/cdp_test.go
+  s_91c7a032cd9287::t_1a067311e43c83 63,69
+  s_91c7a032cd9287::t_7440c05ef543af 1-62,64-68,70-97
+internal/analysis/flow_test.go
+  s_91c7a032cd9287::t_90d4cf26bcd9d7 64-72
+internal/analysis/parsers/lldp/lldp.go
+  s_91c7a032cd9287::t_d6411426686ef5 1-21,25-217
+  s_91c7a032cd9287::t_c7b2385b45705a 22-24
+internal/analysis/parsers/lldp/lldp_test.go
+  s_91c7a032cd9287::t_8bc7effc6a3871 1-116
+internal/analysis/parsertest/parsertest.go
+  s_91c7a032cd9287::t_0ddba92cd6dff1 1-5,7-103,113
+  s_91c7a032cd9287::t_470826565ed89e 6,104-112
+internal/analysis/parsers/radius/avpair.go
+  s_91c7a032cd9287::t_66604d8e73fad6 1-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "76f49af7bf4b47fb99c2854100cc99618d0b023e",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
