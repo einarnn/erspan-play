@@ -37,7 +37,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | # | Step | Verification | Status |
 |---|---|---|---|
 | 11 | `internal/analysis` core: packet context, Result/Hint/Txn types, Parser interface, registry with port/sniff ordering, failover and stickiness; `analysis` config section; `Record.app`/`info` plumbing in receiver | Registry unit tests with fake parsers (order, failover, sticky, re-detect, port overrides); config tests | ☑ |
-| 12 | Flow table: keys, direction inference, TCP state, retrans/out-of-order hints, timeouts, active updates, eviction, transaction matching + RTT, flow records | Unit tests over synthetic packet sequences incl. timeouts and eviction | ☐ |
+| 12 | Flow table: keys, direction inference, TCP state, retrans/out-of-order hints, timeouts, active updates, eviction, transaction matching + RTT, flow records | Unit tests over synthetic packet sequences incl. timeouts and eviction | ☑ |
 | 13 | `internal/refdata`: embedded OUI, IANA PEN, BACnet vendor IDs, DICOM UID roots; override dir; `make update-db` | Lookup tests; snapshot sizes sane | ☐ |
 | 14 | gopacket-backed parsers: LLDP (+MED/802.1), CDP, DHCPv4/v6, DNS/mDNS/LLMNR (+DNS over TCP), RADIUS (+Cisco device-sensor AV-pairs) | Per-parser tests on crafted packets cross-checked with tshark | ☐ |
 | 15 | BACnet/IP + BACnet/Ethernet parser (BVLC/NPDU/APDU, I-Am, ReadProperty(-Multiple)/WriteProperty device-object properties) | tshark-checked crafted packets; truncation/garbage | ☐ |

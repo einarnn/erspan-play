@@ -197,7 +197,7 @@ func (r *Registry) try(p Parser, pk *Packet) (res *Result) {
 	if out.Protocol == "" {
 		out.Protocol = p.Name()
 	}
-	if pk.Truncated {
+	if pk.Incomplete() {
 		out.Partial = true
 	}
 	return out

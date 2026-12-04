@@ -100,12 +100,25 @@ type Packet struct {
 	Transport        Transport // 0 if no L4 payload of interest
 	SrcPort, DstPort uint16
 	TCP              *layers.TCP
-	Payload          []byte // L4 payload
+	Payload          []byte // L4 payload as captured (may be cut short)
+	IPLen            int    // IP packet length per its header (accurate even if truncated)
+	L4Len            int    // L4 payload length per the IP/L4 headers (>= len(Payload) unless lying)
 
 	Pkt  gopacket.Packet // the decoded inner frame
 	Flow *Flow           // nil for L2 frames
 	Opts Options
 }
+
+func (p *Packet) wireLen() int {
+	if p.IPLen > 0 {
+		return p.IPLen
+	}
+	return len(p.L2Payload)
+}
+
+// Incomplete reports whether the L4 payload was cut short (ERSPAN
+// truncation, snaplen, or an inner IP fragment).
+func (p *Packet) Incomplete() bool { return p.Truncated || len(p.Payload) < p.L4Len }
 
 // Sender is the AssetRef of the frame's source.
 func (p *Packet) Sender() AssetRef {

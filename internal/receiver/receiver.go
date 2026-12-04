@@ -93,19 +93,26 @@ type Receiver struct {
 	lastFlush time.Time
 
 	suppress  []net.PacketConn
+	live      bool
 	closeOnce sync.Once
+}
+
+// Sinks receive receiver output. Nil callbacks are skipped.
+type Sinks struct {
+	Record func(Record)
+	Flow   func(analysis.FlowRecord)
 }
 
 // Open opens the capture source described by c and, for live capture, the
 // ICMP-suppression sockets. Protocol analysis runs if a.Enabled.
-func Open(c config.Recv, a config.Analysis, emit func(Record)) (*Receiver, error) {
+func Open(c config.Recv, a config.Analysis, sinks Sinks) (*Receiver, error) {
 	if err := errors.Join(c.Validate(), a.Validate()); err != nil {
 		return nil, err
 	}
 	var an *analysis.Analyzer
 	if a.Enabled {
 		var err error
-		if an, err = analysis.NewAnalyzer(all.Parsers(), a); err != nil {
+		if an, err = analysis.NewAnalyzer(all.Parsers(), a, analysis.Sinks{Flow: sinks.Flow}); err != nil {
 			return nil, err
 		}
 	}
@@ -120,7 +127,7 @@ func Open(c config.Recv, a config.Analysis, emit func(Record)) (*Receiver, error
 	if err != nil {
 		return nil, err
 	}
-	o := Options{SessionID: c.SessionID, WriteFile: c.WriteFile, Emit: emit, Analyzer: an}
+	o := Options{SessionID: c.SessionID, WriteFile: c.WriteFile, Emit: sinks.Record, Analyzer: an}
 	if c.From != "" {
 		o.From = netip.MustParseAddr(c.From).Unmap() // validated
 	}
@@ -130,6 +137,7 @@ func Open(c config.Recv, a config.Analysis, emit func(Record)) (*Receiver, error
 		return nil, err
 	}
 	r.info = Info{Interface: iface, File: c.ReadFile, Filter: capture.RecvFilter}
+	r.live = iface != ""
 	if iface != "" {
 		r.openSuppression()
 	}
@@ -193,6 +201,25 @@ func (r *Receiver) Run(ctx context.Context) error {
 	defer r.close()
 	stop := context.AfterFunc(ctx, r.src.Close)
 	defer stop()
+	if an := r.o.Analyzer; an != nil {
+		defer an.Close() // flush flows
+		if r.live {
+			tctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			go func() {
+				t := time.NewTicker(time.Second)
+				defer t.Stop()
+				for {
+					select {
+					case <-tctx.Done():
+						return
+					case now := <-t.C:
+						an.Tick(now)
+					}
+				}
+			}()
+		}
+	}
 	for {
 		data, ci, err := r.src.ReadPacket()
 		switch {
@@ -325,6 +352,9 @@ func (r *Receiver) trackSeq(k seqKey, seq uint32) {
 	case !seen || d == 0:
 	case d > 0:
 		r.c.seqLost.Add(uint64(d))
+		if r.o.Analyzer != nil {
+			r.o.Analyzer.NoteLoss(k.session, uint64(d))
+		}
 	default:
 		r.c.seqReordered.Add(1)
 		return

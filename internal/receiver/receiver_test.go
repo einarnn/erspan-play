@@ -14,6 +14,7 @@ import (
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
 
+	"erspan-generator/internal/analysis"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
 	"erspan-generator/internal/testutil"
@@ -40,7 +41,7 @@ func run(t *testing.T, path string, mut func(*config.Recv)) ([]Record, Stats) {
 		mut(&c)
 	}
 	var recs []Record
-	r, err := Open(c, config.Default().Analysis, func(rec Record) { recs = append(recs, rec) })
+	r, err := Open(c, config.Default().Analysis, Sinks{Record: func(rec Record) { recs = append(recs, rec) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,5 +309,26 @@ func TestColumnsCoverConfig(t *testing.T) {
 	}
 	if len(Columns) != len(config.AllColumns) {
 		t.Errorf("Columns has %d entries, config.AllColumns %d", len(Columns), len(config.AllColumns))
+	}
+}
+
+func TestFlowsFlushedAtEnd(t *testing.T) {
+	in := testutil.Frame{SrcIP: net.ParseIP("10.0.0.1"), DstIP: net.ParseIP("10.0.0.2"), Proto: "udp", SrcPort: 40000, DstPort: 53}.Build(t)
+	path := writePcap(t,
+		testutil.WrapOuter(t, v4a, v4b, gre(erspan.Header{SessionID: 4, Seq: 0}, in)),
+		testutil.WrapOuter(t, v4a, v4b, gre(erspan.Header{SessionID: 4, Seq: 3}, in))) // 2 lost
+	c := config.Default().Recv
+	c.ReadFile = path
+	var flows []analysis.FlowRecord
+	r, err := Open(c, config.Default().Analysis, Sinks{Flow: func(f analysis.FlowRecord) { flows = append(flows, f) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(flows) != 1 || flows[0].Reason != "shutdown" || flows[0].ClientPkts != 2 || flows[0].Session != 4 ||
+		flows[0].Client != "10.0.0.1:40000" || flows[0].ERSPANLoss != 2 {
+		t.Fatalf("flows %+v", flows)
 	}
 }

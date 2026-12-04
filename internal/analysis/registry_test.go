@@ -188,7 +188,7 @@ func TestAnalyzerFromConfig(t *testing.T) {
 	cfg := config.Default().Analysis
 	cfg.Ports = map[string][]int{"a": {5353}}
 	cfg.PII = true
-	an, err := NewAnalyzer([]Parser{a}, cfg)
+	an, err := NewAnalyzer([]Parser{a}, cfg, Sinks{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestAnalyzerFromConfig(t *testing.T) {
 	}
 	cfg.Ports = map[string][]int{"a": {}} // explicit empty list disables port matching
 	cfg.Sniff = false
-	an, _ = NewAnalyzer([]Parser{a}, cfg)
+	an, _ = NewAnalyzer([]Parser{a}, cfg, Sinks{})
 	if an.Process(udp(53)) != nil {
 		t.Fatal("empty override should disable default ports")
 	}

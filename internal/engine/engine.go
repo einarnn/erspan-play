@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"erspan-generator/internal/analysis"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/receiver"
 	"erspan-generator/internal/sender"
@@ -39,13 +40,15 @@ type EventKind string
 
 const (
 	EventRecord EventKind = "record"
+	EventFlow   EventKind = "flow"
 	EventState  EventKind = "state"
 )
 
 type Event struct {
-	Kind   EventKind        `json:"kind"`
-	Record *receiver.Record `json:"record,omitempty"`
-	Status *Status          `json:"status,omitempty"`
+	Kind   EventKind            `json:"kind"`
+	Record *receiver.Record     `json:"record,omitempty"`
+	Flow   *analysis.FlowRecord `json:"flow,omitempty"`
+	Status *Status              `json:"status,omitempty"`
 }
 
 var ErrRunning = errors.New("engine: stop the current session first")
@@ -121,7 +124,7 @@ func (m *Manager) Start() error {
 			run = snd.Run
 		}
 	case config.ModeRecv:
-		rcv, err = receiver.Open(cfg.Recv, cfg.Analysis, m.emitRecord)
+		rcv, err = receiver.Open(cfg.Recv, cfg.Analysis, receiver.Sinks{Record: m.emitRecord, Flow: m.emitFlow})
 		if rcv != nil {
 			run = rcv.Run
 		}
@@ -225,6 +228,10 @@ func (m *Manager) Subscribe(buf int) (<-chan Event, func()) {
 
 func (m *Manager) emitRecord(r receiver.Record) {
 	m.publish(Event{Kind: EventRecord, Record: &r})
+}
+
+func (m *Manager) emitFlow(f analysis.FlowRecord) {
+	m.publish(Event{Kind: EventFlow, Flow: &f})
 }
 
 func (m *Manager) broadcastState() {
