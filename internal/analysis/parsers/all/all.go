@@ -2,9 +2,24 @@
 // here (no init() side effects) so the set is visible in one place.
 package all
 
-import "erspan-generator/internal/analysis"
+import (
+	"erspan-generator/internal/analysis"
+	"erspan-generator/internal/analysis/parsers/cdp"
+	"erspan-generator/internal/analysis/parsers/dhcp"
+	"erspan-generator/internal/analysis/parsers/dns"
+	"erspan-generator/internal/analysis/parsers/lldp"
+	"erspan-generator/internal/analysis/parsers/radius"
+	"erspan-generator/internal/refdata"
+)
 
-// Parsers returns a fresh instance of every parser.
-func Parsers() []analysis.Parser {
-	return []analysis.Parser{}
+// Parsers returns a fresh instance of every parser; db supplies registry
+// lookups (IANA enterprise numbers, BACnet vendors, DICOM UID roots).
+func Parsers(db *refdata.DB) []analysis.Parser {
+	return []analysis.Parser{
+		lldp.New(),
+		cdp.New(),
+		dhcp.New(db),
+		dns.New(),
+		radius.New(),
+	}
 }

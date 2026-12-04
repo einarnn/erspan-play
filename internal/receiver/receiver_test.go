@@ -332,3 +332,20 @@ func TestFlowsFlushedAtEnd(t *testing.T) {
 		t.Fatalf("flows %+v", flows)
 	}
 }
+
+func TestParsersRunOnDecapsulatedFrames(t *testing.T) {
+	q := gopacket.NewSerializeBuffer()
+	_ = (&layers.DNS{ID: 7, Questions: []layers.DNSQuestion{{Name: []byte("cloud.vendor.example"), Type: layers.DNSTypeA, Class: layers.DNSClassIN}}}).
+		SerializeTo(q, gopacket.SerializeOptions{FixLengths: true})
+	in := testutil.Frame{SrcIP: net.ParseIP("10.0.0.1"), DstIP: net.ParseIP("10.0.0.53"), Proto: "udp", SrcPort: 40000, DstPort: 53, Payload: q.Bytes()}.Build(t)
+	recs, st := run(t, writePcap(t, testutil.WrapOuter(t, v4a, v4b, gre(erspan.Header{SessionID: 1}, in))), nil)
+	if len(recs) != 1 || recs[0].App == nil || recs[0].App.Protocol != "dns" || recs[0].App.Info != "dns query A cloud.vendor.example" {
+		t.Fatalf("records %+v", recs)
+	}
+	if st.Parsers["dns"].Successes != 1 {
+		t.Fatalf("parser stats %+v", st.Parsers)
+	}
+	if got := recs[0].Field("app") + "|" + recs[0].Field("info"); got != "dns|dns query A cloud.vendor.example" {
+		t.Fatalf("columns %q", got)
+	}
+}

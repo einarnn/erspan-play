@@ -61,15 +61,15 @@ func (h *flowHarness) ends() []FlowRecord {
 }
 
 type seg struct {
-	at       time.Duration
-	fromCli  bool
-	flags    string // subset of "SAFRP"
-	seq      uint32
-	payload  int // captured bytes
-	l4len    int // on-wire length (0 = payload)
-	session  uint16
-	cliPort  uint16
-	srvPort  uint16
+	at      time.Duration
+	fromCli bool
+	flags   string // subset of "SAFRP"
+	seq     uint32
+	payload int // captured bytes
+	l4len   int // on-wire length (0 = payload)
+	session uint16
+	cliPort uint16
+	srvPort uint16
 }
 
 var (

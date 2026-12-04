@@ -75,9 +75,11 @@ type Result struct {
 	Txn        *Txn     `json:"-"`
 }
 
-// Hint appends a hint with the given subject; empty values are ignored.
+// Hint appends a hint with the given subject. The value is passed through
+// Text; empty values and subjects are ignored.
 func (r *Result) Hint(subject AssetRef, field, value, source string, confidence int) {
-	if value == "" {
+	value = Text(value)
+	if value == "" || subject == (AssetRef{}) {
 		return
 	}
 	r.Hints = append(r.Hints, Hint{Subject: subject, Field: field, Value: value, Source: source, Confidence: confidence})

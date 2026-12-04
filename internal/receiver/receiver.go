@@ -25,6 +25,7 @@ import (
 	"erspan-generator/internal/capture"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
+	"erspan-generator/internal/refdata"
 )
 
 type Stats struct {
@@ -111,8 +112,14 @@ func Open(c config.Recv, a config.Analysis, sinks Sinks) (*Receiver, error) {
 	}
 	var an *analysis.Analyzer
 	if a.Enabled {
-		var err error
-		if an, err = analysis.NewAnalyzer(all.Parsers(), a, analysis.Sinks{Flow: sinks.Flow}); err != nil {
+		db, err := refdata.Default()
+		if a.RefdataDir != "" {
+			db, err = refdata.Load(a.RefdataDir)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if an, err = analysis.NewAnalyzer(all.Parsers(db), a, analysis.Sinks{Flow: sinks.Flow}); err != nil {
 			return nil, err
 		}
 	}

@@ -34,6 +34,7 @@ type Frame struct {
 	DstPort        uint16
 	TCPSyn, TCPAck bool
 	PayloadLen     int
+	Payload        []byte // used instead of PayloadLen filler when set
 }
 
 // Build serialises f into an Ethernet frame.
@@ -104,7 +105,9 @@ func (f Frame) Build(t testing.TB) []byte {
 			inner = append(inner, ic, &layers.ICMPv6Echo{Identifier: 1, SeqNumber: 1})
 		}
 	}
-	if f.PayloadLen > 0 {
+	if f.Payload != nil {
+		inner = append(inner, gopacket.Payload(f.Payload))
+	} else if f.PayloadLen > 0 {
 		inner = append(inner, gopacket.Payload(bytes.Repeat([]byte{0xAB}, f.PayloadLen)))
 	}
 
