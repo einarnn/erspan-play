@@ -13,6 +13,7 @@ import (
 	"erspan-generator/internal/analysis/parsers/lldp"
 	"erspan-generator/internal/analysis/parsers/modbus"
 	"erspan-generator/internal/analysis/parsers/radius"
+	"erspan-generator/internal/analysis/parsers/tls"
 	"erspan-generator/internal/refdata"
 )
 
@@ -29,5 +30,6 @@ func Parsers(db *refdata.DB) []analysis.Parser {
 		modbus.New(),
 		hl7.New(),
 		dicom.New(db),
+		tls.New(),
 	}
 }

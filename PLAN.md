@@ -44,7 +44,7 @@ Each step ends with passing tests and a commit. `make test` = `go vet ./... && g
 | 16 | Modbus/TCP parser (MBAP, functions, exceptions, 43/14 device identification, 17 report server ID) | tshark-checked; multi-ADU segments | ☑ |
 | 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☑ |
 | 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☑ |
-| 19 | TLS ClientHello SNI labelling | Unit tests; tshark-checked | ☐ |
+| 19 | TLS handshake parser: ClientHello SNI/ALPN + NPF `tls/1` fingerprint, ServerHello version/cipher, TLS ≤1.2 certificate hints, bounded handshake reassembly | Unit tests; tshark-checked; NPF encodings checked against the spec's mercury examples; fuzzed | ☑ |
 | 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests | ☐ |
 | 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☐ |
 | 22 | TUI: Packets/Flows/Assets tabs, asset detail, protocol filter | Model tests; render-fit tests; manual run | ☐ |
@@ -83,3 +83,15 @@ Phase 2 notes:
   with consistent TCP sequence numbers, and shows dataset tags as text
   items, not fields: the test compares against `tshark -V`. Deflated and
   big-endian datasets are not scanned.
+- Step 19: TLS is the one parser that reassembles (bounded, handshake only):
+  ClientHellos with post-quantum key shares exceed one segment and Chrome
+  shuffles extensions, so SNI and the fingerprint would otherwise be lost
+  exactly where they matter. The `tls/1` string follows mercury's code, not
+  `doc/npf.md` (legacy_version vs. record version). It has been checked
+  against the hand-derived rules and the per-extension examples in the NPF
+  spec, **not yet against a mercury binary**: run mercury on
+  a pcap from `TestSplitClientHello`/`TestFingerprint` and compare before
+  relying on fingerprint matching against mercury's database. The
+  certificate vendor/serial heuristics (self-signed O, IDevID issuer O, EV
+  exclusion) are unvalidated against real device certificates. Fuzzed as a
+  two-segment flow.

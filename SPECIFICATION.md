@@ -347,9 +347,10 @@ time, tracks flows, and merges identity "hints" into an asset inventory.
 Output is available per packet, per flow and per asset, in any combination.
 
 Analysis is **best effort**. Each frame is parsed on its own (no TCP stream
-reassembly yet). Messages that start inside a segment are skipped. Messages
-that continue past the segment, or come from truncated frames (ERSPAN T bit),
-are decoded as far as their bytes allow and marked `partial`.
+reassembly), with one bounded exception: the plaintext TLS handshake (§9.5).
+Messages that start inside a segment are skipped. Messages that continue past
+the segment, or come from truncated frames (ERSPAN T bit), are decoded as far
+as their bytes allow and marked `partial`.
 
 ### 9.2 Pipeline
 
@@ -397,14 +398,14 @@ Default ports (override per protocol in config or with `--port proto=p1,p2`):
 | Modbus/TCP | TCP | 502 | MBAP protocol ID 0, length consistent, valid function code |
 | HL7 v2 (MLLP) | TCP | 2575 | 0x0B then `MSH` + field separator |
 | DICOM UL | TCP | 104, 11112 | PDU type 1–7, PDU length plausible, protocol version 1 (A-ASSOCIATE) |
-| TLS (label only) | TCP | 443, 2762, 2083, 853, 6514 | ClientHello record header |
+| TLS | TCP | 443, 2762, 2083, 853, 6514 | handshake record header + ClientHello/ServerHello type (90); any other record header (60) |
 
 gopacket supplies the decoders for LLDP, CDP, DHCPv4/v6 and DNS, called
 directly on the selected payload. gopacket's global port→layer map is never
 modified. RADIUS attributes are walked by hand: it is a few lines, it keeps
 the complete attributes of a truncated frame, and password attributes are
-skipped without being copied. BACnet, Modbus, HL7, DICOM and the TLS ClientHello are decoded
-by hand-written passive parsers.
+skipped without being copied. BACnet, Modbus, HL7, DICOM and the TLS handshake are decoded
+by hand-written passive parsers (X.509 certificates with `crypto/x509`).
 
 ### 9.4 Hints
 
@@ -452,7 +453,7 @@ recorded as `mac_randomized`.
 | **Modbus/TCP** | Function 43/14 Read Device Identification: VendorName → `vendor`, ProductCode → `model`, MajorMinorRevision → `firmware_version`, ProductName / ModelName → `model`, UserApplicationName → `device_name` (low confidence); VendorUrl and private objects in detail. Function 17 Report Server ID: printable runs → `fingerprint` (`modbus-sid:…`). Unit IDs 1–247 → `Sub=modbus:N` (possibly a serial device behind a gateway); 0 and 255 → the TCP device itself. Roles `modbus-client` / `modbus-server` on the TCP endpoints; exception 10/11 → `modbus-gateway`. Request/response told apart by port 502, else flow direction | Function, unit, start address, quantity, exception; register/coil values only with `--values` (addressed via the matching request); further ADUs in a segment counted, not decoded; txn = transaction ID + unit (flow scope) |
 | **HL7 v2 / MLLP** | Sender: MSH-3 sending application → `software`, MSH-4 facility → `device_name` (low confidence); receiver: MSH-5 → `software`, MSH-6 → `device_name` (lower). SFT-1 → `vendor`, SFT-2 → `software_version`, SFT-3 → `software`, SFT-4 binary ID in detail. EQU-1 and OBX-18 equipment instance identifiers → `device_name` (the EI rarely says whether it is a serial number, so it is not guessed). Non-ACK senders → `hl7-sender`, their peers → `hl7-receiver`. Delimiters from MSH-1/2, escapes `\F\ \S\ \T\ \R\ \E\`, MSH-18 `8859/1`. MLLP-framed, bare `MSH`, and continuation segments (delimiters remembered per flow; the cut-off first/last lines are dropped) are decoded. PID-3/PID-5 in detail only with `--pii`; observation values never | Message type^trigger, control ID, processing ID, version, charset, MSA code, segment list; txn = MSH-10 ↔ MSA-2 (flow scope) |
 | **DICOM UL** | A-ASSOCIATE-RQ/AC: the sender's own AE title (calling in RQ, called in AC) → `device_name`, the peer's → peer `device_name` (lower); Implementation Class UID → `vendor` via the curated UID-root table (plus IANA PEN for `1.3.6.1.4.1.<PEN>`), or → `software` when the root is a toolkit (DCMTK, GDCM, pydicom, dcm4che: marked `toolkit` in the table); Implementation Version Name → `software_version`; proposed abstract syntaxes → `role=dicom-scu:<SOP class>`, accepted ones → acceptor `role=dicom-scp:<SOP class>` (16 per message). Presentation contexts and accepted transfer syntaxes kept per flow. User Identity: type only, content (may be a password) never read. P-DATA commands: DIMSE command, message ID, status, affected SOP class. C-STORE datasets from the storing side only (not C-FIND results): pattern scan (explicit or implicit VR LE per accepted transfer syntax; works on mid-PDU segments) for Modality → `device_type`, Manufacturer → `vendor`, Model → `model`, Device Serial Number → `serial`, Software Versions → `software_version`, Station Name → `device_name`, all at confidence 40 (the acquiring device, usually the sender); Institution in detail. A sender seen storing from more than one device gets `role=dicom-forwarder` and no further dataset hints; the inventory discards `dicom.dataset.*` hints of forwarders. Patient ID/name in detail only with `--pii` | PDU types, AE titles, contexts, commands (pending C-FIND/C-GET responses are not final), equipment; txn = association RQ ↔ AC/RJ, release RQ ↔ RP, message ID ↔ message ID being responded to (flow scope) |
-| **TLS** | ClientHello SNI → `domain`; labels the flow `tls` (DICOM-TLS, MLLP/TLS, RadSec, DoT, …) | SNI, record version |
+| **TLS** | ClientHello: SNI → client `domain` (low confidence) and server `hostname`; NPF `tls/1` fingerprint string → client `fingerprint` (complete ClientHellos only; exempt from the 256-character value cap). ServerHello: server `service` from its port (443 `https`, 2762 `dicom-tls`, 2083 `radsec`, 853 `dot`, 6514 `syslog-tls`). TLS 1.0–1.2 Certificate messages (either direction; leaf only): SAN DNS names (4, no wildcards) → `hostname`; CN → `hostname` if it looks like a DNS name, else `device_name`; subject serialNumber → `serial` (not for EV certificates, where it is a company registration number); `vendor` = subject O of a self-signed certificate, or the issuer's O when the subject has a serialNumber (802.1AR IDevID-style manufacturer CA). TLS 1.3 certificates are encrypted and never seen. **Reassembly:** per direction, in-order segments only, at most 64 KiB, until ChangeCipherSpec or application data; record bodies are streamed into a handshake buffer so messages complete independently of record boundaries. A gap, a truncated frame or the limit ends it; the message in progress is decoded as far as it goes (`partial`, no fingerprint). Later segments are labelled `encrypted`. The fingerprint follows mercury's code (`src/libmerc/tls.h`), which differs from `doc/npf.md` in using ClientHello.legacy_version rather than the record version; mercury's QUIC transport-parameter encoding (extensions 0x0039/0xffa5) is not implemented because it does not occur over TCP | ClientHello version, SNI, ALPN, supported versions, cipher-suite count, fingerprint; ServerHello negotiated version (via supported_versions), cipher, ALPN, HelloRetryRequest; leaf subject, issuer, serialNumber, SANs, expiry, self-signed, chain length; plaintext alerts; txn = ClientHello ↔ ServerHello (outcome = version or `HelloRetryRequest`) or fatal alert (flow scope) |
 
 ### 9.6 Flows
 
@@ -559,7 +560,27 @@ New packet-log columns: `app` (protocol) and `info` (one-line summary).
 
 ERSPAN Type I and Type III, RSPAN, multiple interfaces/destinations per run,
 rate limiting and sampling, encryption, timed (realtime) pcap replay.
-Active probing of any kind. TCP stream reassembly and reassembly of
-fragmented *inner* (mirrored) IP packets. DHCP fingerprint classification
+Active probing of any kind. TCP stream reassembly (beyond the TLS handshake)
+and reassembly of fragmented *inner* (mirrored) IP packets. DHCP fingerprint classification
 (raw fingerprints only). Persistent asset storage.
 Web UI is deferred but designed for (§7, §9.10).
+
+**TLS inference via mercury (future).** The `tls` parser emits
+mercury-compatible `tls/1` fingerprints but does no classification. Two ways
+to add mercury's process / OS / malware inference later:
+
+- **B — libmerc in-process**, behind a `-tags libmerc` build. A cgo binding
+  to `mercury_packet_processor_get_analysis_context` (inner Ethernet frames)
+  or `…_fdc` (payload + flow key), reading the fingerprint, server name,
+  process, OS and malware results into hints. Costs: C++17, OpenSSL and zlib
+  in the build, cgo cross-compilation (Apple Silicon support is
+  experimental), and a crash in C++ takes the receiver down.
+- **C — mercury as a sidecar process**, fed the decapsulated inner frames
+  (`recv --write` to a FIFO) with its JSON output ingested as hints and
+  correlated by 5-tuple and time. Process isolation and no cgo, at the cost
+  of a second process to deploy and supervise.
+
+Both depend on a full mercury resource archive (fingerprint database and
+classifier); the public repository ships only a small test archive. Its
+coverage of embedded medical and OT TLS stacks is unknown, so it has to be
+evaluated against real captures before choosing either.
