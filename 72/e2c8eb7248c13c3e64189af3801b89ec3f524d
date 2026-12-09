@@ -1,0 +1,38 @@
+internal/assets/assets.go
+  s_91c7a032cd9287::t_10da4d699c3648 1-213,228-261
+  s_91c7a032cd9287::t_74454a69c9d393 214-227
+internal/assets/assets_test.go
+  s_91c7a032cd9287::t_74454a69c9d393 112,285,290
+  s_91c7a032cd9287::t_4e21421989b025 176
+  s_91c7a032cd9287::t_5877bbc75b504f 1-111,113-175,177-284,286-289,291-295
+PLAN.md
+  s_91c7a032cd9287::t_4ee1848b2ee6a3 48,98-108
+internal/assets/snapshot.go
+  s_91c7a032cd9287::t_1dc29ac3d0350e 1-176,178-275
+  s_91c7a032cd9287::t_1f344bc7ab0b89 177
+SPECIFICATION.md
+  s_91c7a032cd9287::t_4ee1848b2ee6a3 481-487,489-493,496-517,521-526
+internal/receiver/receiver_test.go
+  s_91c7a032cd9287::t_57cabdef18a1b6 38,41-42,57-59,350
+  s_91c7a032cd9287::t_4c4b6773e92164 39-40,351-356
+  s_91c7a032cd9287::t_081bfc3d84bc1e 37
+internal/receiver/receiver.go
+  s_91c7a032cd9287::t_4c4b6773e92164 25,59,116,128,141,209-211,352-353,356-357
+  s_91c7a032cd9287::t_5a6e9f749abcf3 358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "72e2c8eb7248c13c3e64189af3801b89ec3f524d",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
