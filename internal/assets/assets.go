@@ -19,6 +19,7 @@ import (
 	"github.com/gopacket/gopacket/layers"
 
 	"erspan-generator/internal/analysis"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/refdata"
 )
 
@@ -77,6 +78,7 @@ type Inventory struct {
 	recs     map[key]*record
 	macNets  map[string]map[string]bool // MAC → distinct IPv4 addresses / IPv6 /64s
 	bindings map[string]binding         // IP → MAC
+	excl     *macfilter.List
 	dropped  uint64
 }
 
@@ -121,7 +123,37 @@ func parseIP(s string) string {
 	return normIP(a)
 }
 
+// SetExclusions replaces the MAC exclusion list and purges what is stored
+// about the MACs it matches. Their observations are dropped from then on:
+// removing an entry later does not bring them back.
+func (inv *Inventory) SetExclusions(l *macfilter.List) {
+	inv.mu.Lock()
+	defer inv.mu.Unlock()
+	inv.excl = l
+	for k := range inv.recs {
+		if inv.excluded(k) {
+			delete(inv.recs, k)
+		}
+	}
+	for ip, b := range inv.bindings {
+		if l.Match(b.mac) {
+			delete(inv.bindings, ip)
+		}
+	}
+}
+
+// excluded reports whether observations under k are dropped: those about an
+// excluded MAC, except a router's (MAC, IP) observations, which describe the
+// devices behind it. A MAC classed as a router only after its ninth address
+// has had its earlier (MAC, IP) observations dropped already.
+func (inv *Inventory) excluded(k key) bool {
+	return k.mac != "" && inv.excl.Match(k.mac) && (k.ip == "" || len(inv.macNets[k.mac]) <= inv.cfg.RouterIPThreshold)
+}
+
 func (inv *Inventory) record(k key, t time.Time) *record {
+	if inv.excluded(k) {
+		return nil
+	}
 	r := inv.recs[k]
 	if r == nil {
 		if len(inv.recs) >= inv.cfg.MaxRecords {
@@ -191,7 +223,7 @@ func (inv *Inventory) countNet(mac string, ip netip.Addr) {
 }
 
 func (inv *Inventory) bind(mac, ip string, l2 bool, t time.Time) {
-	if mac == "" || ip == "" {
+	if mac == "" || ip == "" || inv.excl.Match(mac) {
 		return
 	}
 	if _, ok := inv.bindings[ip]; !ok && len(inv.bindings) >= inv.cfg.MaxRecords {

@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/receiver"
 	"erspan-generator/internal/sender"
 	"erspan-generator/internal/testutil"
@@ -217,5 +219,61 @@ func TestFlowAndAssetQueries(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("no flow event")
 		}
+	}
+}
+
+func TestMACExclusions(t *testing.T) {
+	pcap := filepath.Join(t.TempDir(), "in.pcap")
+	testutil.WritePcap(t, pcap, erspanFrames(t, 3)...)
+	m := NewManager(recvConfig(pcap))
+	if _, err := m.MACExclusions(); err == nil {
+		t.Fatal("no file configured: want an error")
+	}
+	run := func() {
+		t.Helper()
+		if err := m.Start(); err != nil {
+			t.Fatal(err)
+		}
+		waitDone(t, m)
+	}
+	run() // no exclusion file: nothing created, nothing excluded
+	if len(m.Assets()) != 1 {
+		t.Fatal("asset missing")
+	}
+
+	def := filepath.Join(t.TempDir(), "erspan", "mac-exclude.txt")
+	m.SetMACExcludeDefault(def)
+	run()
+	if b, err := os.ReadFile(def); err != nil || string(b) != macfilter.Seed {
+		t.Fatalf("seed not created: %v %q", err, b)
+	}
+	if len(m.Assets()) != 1 {
+		t.Fatal("seed excluded the test MAC")
+	}
+
+	// An edit applies to the last session's inventory at once.
+	f, warns, err := m.UpdateMACExclusions(func(f *macfilter.File) error { return f.Add("02:00:00:*") })
+	if err != nil || len(warns) != 0 || len(f.Entries()) != 2 {
+		t.Fatalf("update: %v %v %v", err, warns, f.Entries())
+	}
+	if as := m.Assets(); len(as) != 0 {
+		t.Fatalf("excluded asset still listed: %+v", as)
+	}
+
+	// Next session: applied from the start; invalid lines are warnings.
+	os.WriteFile(def, []byte("02:00:00:*\nzz:*\n"), 0o644)
+	run()
+	ws := m.Status().RecvInfo.Warnings
+	if len(m.Assets()) != 0 || len(ws) != 1 || !strings.Contains(ws[0], "line 2: ") {
+		t.Fatalf("assets %d warnings %v", len(m.Assets()), ws)
+	}
+
+	// The config's file wins over the default.
+	cfg := m.Config()
+	cfg.Analysis.MACExcludeFile = filepath.Join(t.TempDir(), "own.txt")
+	m.SetConfig(cfg)
+	run()
+	if _, err := os.Stat(cfg.Analysis.MACExcludeFile); err != nil || len(m.Assets()) != 1 {
+		t.Fatalf("config path: %v, %d assets", err, len(m.Assets()))
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"erspan-generator/internal/engine"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/tui"
 )
 
@@ -19,7 +20,9 @@ func runTUI(args []string, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return flagErr(err, stderr)
 	}
-	if err := tui.Run(engine.NewManager(cfg), cfg, path); err != nil {
+	m := engine.NewManager(cfg)
+	m.SetMACExcludeDefault(macfilter.DefaultPath())
+	if err := tui.Run(m, cfg, path); err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}

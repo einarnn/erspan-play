@@ -246,12 +246,17 @@ Single-screen app with panes:
   visible (an inventory snapshot re-resolves every observation). `/` sets a
   protocol filter (comma-separated parser names, validated) applied to all
   three tabs: packets by decoded protocol, flows by application, assets by
-  protocols spoken.
+  protocols spoken. `x` on an asset opens a prompt pre-filled with its MAC,
+  to be confirmed or trimmed to a prefix, and adds it to the MAC exclusion
+  list (§9.7). `X` opens the list editor: add, edit or delete entries, or `E`
+  to edit the file in `$VISUAL`/`$EDITOR` (`vi`), re-read when the editor
+  exits. Invalid lines are listed, not fatal.
 - **Status line** — last error / informational message.
 
 Key bindings (indicative): `tab` cycle focus, `m` toggle mode (when stopped),
 `s` start/stop, `c` column chooser, `p` pause/follow log, `i` interface picker,
 `1`/`2`/`3` bottom-pane tab, `/` protocol filter, `enter` asset detail,
+`x` exclude the selected asset's MAC, `X` exclusion list,
 `ctrl+s` save config, `ctrl+o` load config, `q`/`ctrl+c` quit.
 Config is only editable while stopped.
 
@@ -536,6 +541,24 @@ hints of the devices behind it.
   spoken (as sender), roles, VLANs, ERSPAN sessions and first/last seen.
   Multicast/broadcast MACs and unspecified, multicast or broadcast IPs are
   never subjects.
+- **MAC exclusions.** A standalone text file lists MACs and prefixes whose
+  devices are left out of the inventory (packets and flows are unaffected).
+  One entry per line: a full MAC or one to six octets followed by `:*`
+  (`ba:be:*`), case-insensitive, `-` accepted as separator, `#` comments; a
+  lone `*` is rejected. Default location `<user config dir>/erspan/mac-exclude.txt`
+  (under sudo, the invoking user's, and files it creates are owned by that
+  user); `analysis.mac_exclude_file` or `--mac-exclude` override it. It is
+  created at the first receive session from a seed (`ba:be:*`) and read at
+  every session start; invalid lines become receiver warnings. Edits through
+  the engine (TUI) re-read the file first, keep comments and order, save
+  atomically and apply at once. Exclusion **drops**: adding an entry purges
+  what is stored about matching MACs (their MAC-keyed observations and IP
+  bindings) and ignores them from then on; removing it restores nothing
+  until the device is seen again. The exception is a MAC classed as a
+  router: its (MAC, IP) observations are kept, because they describe the
+  devices behind it, which stay in the inventory as IP-keyed assets
+  (observations made through it before it reached the router threshold
+  were already dropped). Sub-devices behind an excluded gateway go with it.
 - Bounded memory: at most 100 000 observation keys (further ones are dropped
   and counted) and 64 distinct values per field per key.
 - Inventory lives in memory and is exported as JSON (snapshot on demand and at
@@ -568,12 +591,13 @@ analysis:
   max_flows: 100000
   router_ip_threshold: 8
   refdata_dir: ""
+  mac_exclude_file: "" # "" = <user config dir>/erspan/mac-exclude.txt (§9.7)
 ```
 
 CLI (`recv`): `--output packets,flows,assets` (default `packets`), `--app
 LIST` (only these protocols in packet/flow output), `--pii`, `--values`,
 `--no-analysis`, `--no-sniff`, `--port proto=p1,p2` (repeatable),
-`--assets FILE` (JSON inventory snapshot written at exit), `--flows FILE`
+`--mac-exclude FILE` (§9.7), `--assets FILE` (JSON inventory snapshot written at exit), `--flows FILE`
 (flow records as JSON lines). With `--json`, every line has a `kind` field:
 `packet`, `flow` or `asset`. Text output uses columns for packets,
 `FLOW …` lines for flows, and an asset table at exit.

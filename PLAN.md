@@ -128,3 +128,10 @@ Phase 2 notes:
   first validated offline (ERSPAN-wrapped copy → `recv -r`) before the
   container run. Spec §8's Linux bullet was stale (it described a loopback
   topology that was replaced by veth/netns in phase 1) and was corrected.
+- After phase 2: MAC exclusion list (`internal/macfilter`, SPECIFICATION
+  §9.7). The engine owns the file; its default path is injected by the
+  front-ends (`SetMACExcludeDefault`) rather than defaulted in config, so
+  tests and library users never read or create the user's real file, and a
+  TUI config save does not pin the absolute path into the YAML. Exclusion
+  drops rather than hides (user's choice); a router MAC keeps its (MAC, IP)
+  observations so excluding a gateway does not wipe the routed assets.

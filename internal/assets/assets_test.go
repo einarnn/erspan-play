@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"erspan-generator/internal/analysis"
 	"erspan-generator/internal/analysis/parsertest"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/refdata"
 	"erspan-generator/internal/testutil"
 )
@@ -292,4 +294,67 @@ func TestConcurrentObserveAndSnapshot(t *testing.T) {
 		inv.Snapshot()
 	}
 	wg.Wait()
+}
+
+func exclusions(t *testing.T, entries ...string) *macfilter.List {
+	t.Helper()
+	f := &macfilter.File{}
+	for _, e := range entries {
+		if err := f.Add(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, _ := f.List()
+	return l
+}
+
+func TestExclusions(t *testing.T) {
+	p, h := plcMAC.String(), hostMAC.String()
+	inv := inventory(t)
+	observe := func(at time.Duration) {
+		inv.Observe(frame(at, plcMAC, "10.0.0.20", hostMAC, "10.0.0.5"), result("modbus",
+			hint(p, "10.0.0.20", "modbus:1", "model", "BMX P34 2020", "modbus.43", 80),
+			hint(p, "10.0.0.20", "modbus:2", "model", "BMX P34 2030", "modbus.43", 80),
+			hint(p, "", "", "ip", "10.0.0.21", "lldp.mgmt-addr", 90),
+			hint(h, "10.0.0.5", "", "role", "modbus-client", "modbus", 50)))
+		inv.Observe(frame(at, hostMAC, "10.0.0.5", plcMAC, "10.0.0.20"), nil)
+	}
+	observe(0)
+	find(t, inv.Snapshot(), p+"/modbus:2")
+
+	inv.SetExclusions(exclusions(t, "00:80:f4:*")) // purges what is stored
+	as := inv.Snapshot()
+	for _, a := range as {
+		if strings.HasPrefix(a.Key, p) || a.Key == "ip:10.0.0.20" || a.Key == "ip:10.0.0.21" {
+			t.Errorf("excluded device left %q", a.Key)
+		}
+	}
+	parsertest.Equal(t, "other host kept", find(t, as, h).Roles, []string{"modbus-client"})
+
+	observe(time.Second) // and drops new observations
+	if n := len(inv.Snapshot()); n != 1 {
+		t.Fatalf("after new traffic: %d assets", n)
+	}
+
+	inv.SetExclusions(nil) // drop, not hide: nothing comes back until seen again
+	if n := len(inv.Snapshot()); n != 1 {
+		t.Fatalf("after removing the entry: %d assets", n)
+	}
+	observe(2 * time.Second)
+	find(t, inv.Snapshot(), p+"/modbus:1")
+}
+
+func TestExcludedRouterKeepsRoutedDevices(t *testing.T) {
+	r, server := rtrMAC.String(), "192.0.2.10"
+	inv := inventory(t)
+	inv.SetExclusions(exclusions(t, r))
+	routed(inv, 9) // first 8: not yet a router, dropped; the 9th makes it one
+	inv.Observe(frame(time.Minute, rtrMAC, server, hostMAC, "10.0.0.5"), result("tls",
+		hint(r, server, "", "hostname", "pacs.remote.example", "tls.cert.san", 50),
+		hint(r, "", "", "model", "ISR4331", "cdp.platform", 90)))
+	as := inv.Snapshot()
+	absent(t, as, r)
+	parsertest.Equal(t, "routed device", find(t, as, "ip:"+server).Best("hostname"), "pacs.remote.example")
+	absent(t, as, "ip:192.0.2.11") // seen only before the threshold
+	find(t, as, "ip:192.0.2.18")   // the 9th
 }

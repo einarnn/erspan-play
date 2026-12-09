@@ -17,6 +17,7 @@ import (
 	"erspan-generator/internal/assets"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/receiver"
 	"erspan-generator/internal/testutil"
 )
@@ -159,8 +160,10 @@ func TestRenderFitsWithAnalysisTabs(t *testing.T) {
 		m := newModel(t, cfg)
 		m.Update(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
 		m.ended, m.assetSnap, m.focus, m.filterText = []analysis.FlowRecord{fl}, []assets.Asset{a}, focusLog, "tls"
+		m.excl, _ = macfilter.Open(filepath.Join(t.TempDir(), strings.Repeat("dir/", 100), "x.txt"))
+		m.exclWarns = []string{long}
 		for _, tb := range []tab{tabPackets, tabFlows, tabAssets} {
-			for _, ov := range []overlay{overlayNone, overlayAsset, overlayPrompt} {
+			for _, ov := range []overlay{overlayNone, overlayAsset, overlayPrompt, overlayExclude} {
 				m.tab, m.overlay, m.detail, m.prompt = tb, ov, &a, promptFilter
 				lines := strings.Split(m.render(), "\n")
 				if len(lines) > sz[1] {

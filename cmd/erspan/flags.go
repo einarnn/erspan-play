@@ -13,6 +13,7 @@ import (
 
 	"erspan-generator/internal/analysis/parsers/all"
 	"erspan-generator/internal/config"
+	"erspan-generator/internal/macfilter"
 )
 
 // cliOpts are headless-only options that do not live in the config file.
@@ -238,6 +239,8 @@ func parseRecv(args []string, out io.Writer) (config.Config, cliOpts, error) {
 	fs.Var(&portFlag{a: a, seen: map[string]bool{}}, "port", "parser ports as `proto=p1,p2` (repeatable; replaces that protocol's defaults)")
 	strFlag(fs, &o.assetsFile, "write the asset inventory as JSON to this file at exit", "assets")
 	strFlag(fs, &o.flowsFile, "write every flow record as a JSON line to this file", "flows")
+	exclude := ""
+	strFlag(fs, &exclude, "MAC exclusion list: devices matching its prefixes are left out of the inventory (default: "+macfilter.DefaultPath()+")", "mac-exclude")
 	if err := fs.Parse(args); err != nil {
 		return c, o, err
 	}
@@ -259,8 +262,11 @@ func parseRecv(args []string, out io.Writer) (config.Config, cliOpts, error) {
 	if *noSniff {
 		a.Sniff = false
 	}
-	if !a.Enabled && (o.output["flows"] || o.output["assets"] || o.apps != nil || o.assetsFile != "" || o.flowsFile != "") {
-		return c, o, errors.New("--output flows/assets, --app, --assets and --flows need protocol analysis")
+	if !a.Enabled && (o.output["flows"] || o.output["assets"] || o.apps != nil || o.assetsFile != "" || o.flowsFile != "" || exclude != "") {
+		return c, o, errors.New("--output flows/assets, --app, --assets, --flows and --mac-exclude need protocol analysis")
+	}
+	if exclude != "" {
+		a.MACExcludeFile = exclude
 	}
 	c.Mode = config.ModeRecv
 	return c, o, nil

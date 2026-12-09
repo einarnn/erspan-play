@@ -17,6 +17,7 @@ import (
 	"erspan-generator/internal/capture"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/engine"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/receiver"
 )
 
@@ -29,6 +30,8 @@ type Controller interface {
 	Subscribe(buf int) (<-chan engine.Event, func())
 	Flows(limit int) []analysis.FlowRecord
 	Assets() []assets.Asset
+	MACExclusions() (*macfilter.File, error)
+	UpdateMACExclusions(edit func(*macfilter.File) error) (*macfilter.File, []string, error)
 }
 
 const (
@@ -58,6 +61,8 @@ const (
 	promptSave promptKind = iota
 	promptLoad
 	promptFilter
+	promptExclAdd
+	promptExclEdit
 )
 
 // listState is a cursor and viewport over a list.
@@ -78,6 +83,7 @@ const (
 	overlayColumns
 	overlayPrompt
 	overlayAsset
+	overlayExclude
 )
 
 type (
@@ -128,7 +134,11 @@ type Model struct {
 	assetList  listState
 	detail     *assets.Asset // asset detail overlay
 	detailTop  int
-	colSeen    map[string]int // widest cell shown per table column this session (see fit)
+	colSeen    map[string]int  // widest cell shown per table column this session (see fit)
+	excl       *macfilter.File // MAC exclusion list, as last read
+	exclWarns  []string
+	exclList   listState
+	promptBack overlay // where an exclusion prompt returns to
 
 	msg    string
 	msgErr bool
@@ -189,6 +199,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.refresh()
 		return m, tick()
+	case editorDoneMsg:
+		m.editorDone(msg.err)
+		return m, nil
 	case startedMsg:
 		m.busy = false
 		m.status = m.ctl.Status()
@@ -278,6 +291,8 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case overlayAsset:
 		m.detailKey(key)
 		return m, nil
+	case overlayExclude:
+		return m.exclKey(key)
 	}
 
 	switch key {
@@ -323,6 +338,14 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.input.SetValue(m.filterText)
 			m.input.CursorEnd()
 			return m, m.input.Focus()
+		}
+	case "x":
+		if m.cfg.Mode == config.ModeRecv && m.tab == tabAssets {
+			return m, m.excludeSelected()
+		}
+	case "X":
+		if m.cfg.Mode == config.ModeRecv {
+			m.openExclusions()
 		}
 	case "i":
 		return m.openIfaces()
@@ -511,12 +534,20 @@ func (m *Model) promptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "esc":
 		m.overlay = overlayNone
+		if m.prompt == promptExclAdd || m.prompt == promptExclEdit {
+			m.overlay = m.promptBack
+		}
 		m.input.Blur()
 		return m, nil
 	case "enter":
 		path := m.input.Value()
 		m.overlay = overlayNone
 		m.input.Blur()
+		if m.prompt == promptExclAdd || m.prompt == promptExclEdit {
+			m.overlay = m.promptBack
+			m.exclPromptDone(path)
+			return m, nil
+		}
 		if m.prompt == promptFilter {
 			if err := m.setFilter(path); err != nil {
 				m.fail(err)

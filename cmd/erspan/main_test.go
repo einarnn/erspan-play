@@ -17,6 +17,7 @@ import (
 	"erspan-generator/internal/assets"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/receiver"
 	"erspan-generator/internal/testutil"
 )
@@ -283,5 +284,39 @@ func TestRecvAnalysisFlagErrors(t *testing.T) {
 		if code := run(append([]string{"recv", "-r", "x.pcap"}, args...), &out, &errOut); code == 0 {
 			t.Errorf("%v: accepted", args)
 		}
+	}
+}
+
+// TestMain keeps the per-user MAC exclusion file, which recv creates on
+// first use, out of the real home directory.
+func TestMain(m *testing.M) {
+	home, err := os.MkdirTemp("", "erspan-home")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("HOME", home)
+	os.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	os.Unsetenv("SUDO_USER")
+	code := m.Run()
+	os.RemoveAll(home)
+	os.Exit(code)
+}
+
+func TestRecvMACExclusions(t *testing.T) {
+	recv(t, "-r", plantPcap(t), "--output", "assets")
+	if b, err := os.ReadFile(macfilter.DefaultPath()); err != nil || string(b) != macfilter.Seed ||
+		!strings.HasPrefix(macfilter.DefaultPath(), os.Getenv("HOME")) {
+		t.Fatalf("default file %s: %v %q", macfilter.DefaultPath(), err, b)
+	}
+	own := filepath.Join(t.TempDir(), "x.txt")
+	os.WriteFile(own, []byte("00:80:F4:*\n"), 0o644)
+	out, _ := recv(t, "-r", plantPcap(t), "--json", "--output", "packets,assets", "--mac-exclude", own)
+	if strings.Count(out, `"kind":"asset"`) != 2 || strings.Contains(out, `"kind":"asset","key":"`+plcMAC.String()) ||
+		strings.Count(out, `"kind":"packet"`) != 4 {
+		t.Fatalf("PLC not excluded from the inventory only:\n%s", out)
+	}
+	var errOut bytes.Buffer
+	if code := run([]string{"recv", "-r", "x.pcap", "--no-analysis", "--mac-exclude", own}, &bytes.Buffer{}, &errOut); code == 0 {
+		t.Error("--mac-exclude accepted with --no-analysis")
 	}
 }

@@ -206,6 +206,9 @@ func New(src capture.Source, o Options) (*Receiver, error) {
 
 func (r *Receiver) Info() Info { return r.info }
 
+// Warn adds a warning to Info. Call it before Run.
+func (r *Receiver) Warn(s string) { r.info.Warnings = append(r.info.Warnings, s) }
+
 // Assets is the asset inventory, or nil when analysis is off.
 func (r *Receiver) Assets() *assets.Inventory { return r.o.Assets }
 

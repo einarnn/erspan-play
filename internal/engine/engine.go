@@ -13,6 +13,7 @@ import (
 	"erspan-generator/internal/analysis"
 	"erspan-generator/internal/assets"
 	"erspan-generator/internal/config"
+	"erspan-generator/internal/macfilter"
 	"erspan-generator/internal/receiver"
 	"erspan-generator/internal/sender"
 )
@@ -66,6 +67,9 @@ type Manager struct {
 	snd       *sender.Sender     // current or last send session
 	rcv       *receiver.Receiver // current or last recv session
 	lastMode  config.Mode        // mode of snd/rcv
+
+	exclMu      sync.Mutex // serialises exclusion-file edits
+	exclDefault string     // exclusion file when the config names none
 
 	subMu   sync.RWMutex
 	subs    map[int]chan Event
@@ -128,6 +132,7 @@ func (m *Manager) Start() error {
 		rcv, err = receiver.Open(cfg.Recv, cfg.Analysis, receiver.Sinks{Record: m.emitRecord, Flow: m.emitFlow})
 		if rcv != nil {
 			run = rcv.Run
+			m.loadExclusions(rcv, cfg)
 		}
 	}
 	if err != nil {
@@ -230,6 +235,88 @@ func (m *Manager) Assets() []assets.Asset {
 		return r.Assets().Snapshot()
 	}
 	return nil
+}
+
+// SetMACExcludeDefault sets the MAC exclusion file used when the config's
+// analysis.mac_exclude_file is empty ("" = none). Front-ends set the
+// per-user default; library users and tests get no exclusions unless asked.
+func (m *Manager) SetMACExcludeDefault(path string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.exclDefault = path
+}
+
+func (m *Manager) exclPath(cfg config.Config) string {
+	if cfg.Analysis.MACExcludeFile != "" {
+		return cfg.Analysis.MACExcludeFile
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.exclDefault
+}
+
+// loadExclusions applies the exclusion file to a new receive session,
+// creating it from the seed if it does not exist. Problems are warnings:
+// the session runs regardless.
+func (m *Manager) loadExclusions(rcv *receiver.Receiver, cfg config.Config) {
+	path := m.exclPath(cfg)
+	if path == "" || rcv.Assets() == nil {
+		return
+	}
+	m.exclMu.Lock()
+	defer m.exclMu.Unlock()
+	f, err := macfilter.Open(path)
+	if err != nil {
+		rcv.Warn("MAC exclusions: " + err.Error())
+		return
+	}
+	if !f.Exists {
+		if err := f.Save(); err != nil {
+			rcv.Warn("MAC exclusions: creating " + path + ": " + err.Error())
+		}
+	}
+	l, warns := f.List()
+	for _, w := range warns {
+		rcv.Warn("MAC exclusions: " + path + ": " + w)
+	}
+	rcv.Assets().SetExclusions(l)
+}
+
+// MACExclusions reads the MAC exclusion file (the seed if it does not exist
+// yet).
+func (m *Manager) MACExclusions() (*macfilter.File, error) {
+	path := m.exclPath(m.Config())
+	if path == "" {
+		return nil, errors.New("no MAC exclusion file configured")
+	}
+	return macfilter.Open(path)
+}
+
+// UpdateMACExclusions re-reads the MAC exclusion file, applies edit and
+// saves it (edit nil: only re-read, e.g. after an external edit), then
+// applies the list to the inventory of the current or last receive session:
+// newly excluded devices are purged from it. It returns the file and the
+// warnings for invalid entries.
+func (m *Manager) UpdateMACExclusions(edit func(*macfilter.File) error) (*macfilter.File, []string, error) {
+	m.exclMu.Lock()
+	defer m.exclMu.Unlock()
+	f, err := m.MACExclusions()
+	if err != nil {
+		return nil, nil, err
+	}
+	if edit != nil {
+		if err := edit(f); err != nil {
+			return f, nil, err
+		}
+		if err := f.Save(); err != nil {
+			return f, nil, err
+		}
+	}
+	l, warns := f.List()
+	if r := m.recv(); r != nil && r.Assets() != nil {
+		r.Assets().SetExclusions(l)
+	}
+	return f, warns, nil
 }
 
 // Subscribe returns a channel of events and a function to unsubscribe (which

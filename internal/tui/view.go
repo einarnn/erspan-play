@@ -49,6 +49,8 @@ func (m *Model) render() string {
 		body = m.promptView(bodyH)
 	case overlayAsset:
 		body = m.detailView(bodyH)
+	case overlayExclude:
+		body = m.exclView(bodyH)
 	default:
 		body = m.mainView(bodyH)
 	}
@@ -88,8 +90,10 @@ func (m *Model) footer() string {
 		keys = "↑/↓ select · space toggle · esc close"
 	case m.overlay == overlayAsset:
 		keys = "↑/↓ pgup/pgdn scroll · esc close"
+	case m.overlay == overlayExclude:
+		keys = "↑/↓ select · a add · enter edit · d delete · E $EDITOR · esc close"
 	case m.focus == focusLog && m.tab == tabAssets:
-		keys = "↑/↓ select · enter details · 1/2/3 tabs · / filter · tab focus · s start/stop · q quit"
+		keys = "↑/↓ select · enter details · x exclude MAC · X exclusions · 1/2/3 tabs · / filter · tab focus · q quit"
 	}
 	return clip(msg, m.width) + "\n" + clip(dim.Render(keys), m.width)
 }
@@ -542,7 +546,8 @@ func (m *Model) columnView(h int) string {
 
 func (m *Model) promptView(h int) string {
 	verb := map[promptKind]string{promptSave: "Save config to", promptLoad: "Load config from",
-		promptFilter: "Filter by protocol (comma-separated, empty = all)"}[m.prompt]
+		promptFilter:  "Filter by protocol (comma-separated, empty = all)",
+		promptExclAdd: "Exclude from the inventory: MAC, or trim to a prefix like 00:80:f4:*", promptExclEdit: "Edit exclusion"}[m.prompt]
 	m.input.SetWidth(max(10, m.width-8))
 	return box(focusPane, verb, []string{m.input.View()}, m.width, min(h, 5))
 }

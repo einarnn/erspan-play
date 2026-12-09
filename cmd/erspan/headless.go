@@ -10,12 +10,14 @@ import (
 
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/engine"
+	"erspan-generator/internal/macfilter"
 )
 
 // runHeadless drives a session to completion (EOF or signal) and returns the
 // process exit code.
 func runHeadless(cfg config.Config, o cliOpts, stdout, stderr io.Writer) int {
 	m := engine.NewManager(cfg)
+	m.SetMACExcludeDefault(macfilter.DefaultPath())
 	var events <-chan engine.Event
 	var out *recvOutput
 	if cfg.Mode == config.ModeRecv {

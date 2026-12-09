@@ -70,6 +70,7 @@ type Analysis struct {
 	MaxFlows          int              `yaml:"max_flows" json:"max_flows"`
 	RouterIPThreshold int              `yaml:"router_ip_threshold" json:"router_ip_threshold"`
 	RefdataDir        string           `yaml:"refdata_dir" json:"refdata_dir"`
+	MACExcludeFile    string           `yaml:"mac_exclude_file,omitempty" json:"mac_exclude_file,omitempty"` // "" = the front-end's default
 }
 
 type UI struct {

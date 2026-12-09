@@ -107,6 +107,8 @@ task tui:recv IFACE=en0     # build, then start the TUI in receive mode (sudo; N
 | `1` / `2` / `3` | recv bottom pane: Packets / Flows / Assets (and focus it) |
 | `/` | filter all three tabs by protocol (`modbus,dicom`; empty clears) |
 | `enter` (Assets tab) | asset detail: every field, value, confidence, count and source; `esc` closes |
+| `x` (Assets tab) | exclude the selected asset's MAC from the inventory (pre-filled: confirm, or trim to a prefix like `00:80:f4:*`) |
+| `X` | MAC exclusion list: `a` add, `enter` edit, `d` delete, `E` open in `$VISUAL`/`$EDITOR` |
 | `p` | pause / follow the packet log; `pgup`/`pgdn`/`home`/`end` scroll; `end` resumes follow |
 | `c` | choose packet-log columns |
 | `ctrl+s` / `ctrl+o` | save / load the YAML config |
@@ -167,6 +169,14 @@ Things to know:
 - **Routers.** A MAC with more than `router_ip_threshold` addresses (default
   8) is a router. Devices seen through it become IP-keyed assets, unless
   DHCP, ARP or similar evidence binds their IP to a MAC.
+- **MAC exclusions.** The devices in a plain-text list of MACs and prefixes
+  are left out of the inventory; their packets and flows still show. The
+  file is `mac-exclude.txt` in your config dir (macOS: `~/Library/Application
+  Support/erspan/`, Linux: `~/.config/erspan/`; under sudo still yours). It
+  is created with `ba:be:*` on the first `recv`. Override it with
+  `--mac-exclude FILE` or `analysis.mac_exclude_file`. Exclusion drops data:
+  removing an entry doesn't bring anything back until the device is seen
+  again. If you exclude a router's MAC, the devices behind it are kept.
 - **Reference data.** The OUI, IANA PEN and BACnet vendor tables are embedded.
   Refresh them with `task update-db`, or point `analysis.refdata_dir` at your
   own copies.
