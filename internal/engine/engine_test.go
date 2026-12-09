@@ -181,3 +181,41 @@ func TestRates(t *testing.T) {
 		t.Fatal("mixed modes should yield 0")
 	}
 }
+
+func TestFlowAndAssetQueries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "in.pcap")
+	testutil.WritePcap(t, path, erspanFrames(t, 3)...)
+	m := NewManager(recvConfig(path))
+	if m.Assets() != nil || m.Flows(0) != nil {
+		t.Fatal("queries before any session should be empty")
+	}
+	ch, unsub := m.Subscribe(100)
+	defer unsub()
+	if err := m.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, m)
+	as := m.Assets() // the last session's inventory survives the session
+	if len(as) != 1 || as[0].MAC != testutil.MACA.String() || as[0].Best("mac_randomized") != "true" {
+		t.Fatalf("assets %+v", as)
+	}
+	if fs := m.Flows(0); len(fs) != 0 {
+		t.Fatalf("flows are flushed at session end: %+v", fs)
+	}
+	for {
+		select {
+		case ev := <-ch:
+			if ev.Kind == EventFlow {
+				if ev.Flow.Event != "end" || ev.Flow.Reason != "shutdown" || ev.Flow.ClientPkts+ev.Flow.ServerPkts != 3 {
+					t.Fatalf("flow %+v", ev.Flow)
+				}
+				if _, err := json.Marshal(as); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+		case <-time.After(time.Second):
+			t.Fatal("no flow event")
+		}
+	}
+}

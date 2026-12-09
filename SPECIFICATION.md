@@ -223,7 +223,7 @@ Common flags: `-c, --config FILE` (flags override file values),
 `--promisc` (bool, default true), `--oversize truncate|fragment`, `--mtu`.
 
 `recv` flags: `-i/--interface`, `-r/--read FILE`, `--session-id`, `--from`,
-`-w/--write FILE`, `--json`.
+`-w/--write FILE`, `--json`, `--columns`, plus the analysis flags of §9.9.
 
 Headless runs stop cleanly on SIGINT/SIGTERM (and at EOF for file sources),
 printing final statistics. Exit code non-zero on startup failure.
@@ -564,13 +564,23 @@ LIST` (only these protocols in packet/flow output), `--pii`, `--values`,
 `packet`, `flow` or `asset`. Text output uses columns for packets,
 `FLOW …` lines for flows, and an asset table at exit.
 
+`--app` filters stdout only (packets without a decoded protocol are hidden
+by it); the `--flows` and `--assets` files are always complete. The first
+`--port` for a protocol replaces its default (or config-file) ports, later
+ones for the same protocol add to them; unknown protocol names are rejected
+at parse time. `--output flows/assets`, `--app`, `--assets` and `--flows`
+are errors with `--no-analysis`.
+
 New packet-log columns: `app` (protocol) and `info` (one-line summary).
 
 ### 9.10 UI and engine
 
-- Engine events gain `flow` and `asset` kinds. The Manager adds
-  `Flows(limit)` and `Assets()` snapshot queries. All new types are JSON-tagged
-  for the web UI.
+- Engine events gain the `flow` kind (flow records as they are emitted:
+  periodic updates and ends). The Manager adds `Flows(limit)` (active flows,
+  most recent first) and `Assets()` (resolved inventory of the current or
+  last receive session) snapshot queries. Assets are polled, not pushed: an
+  `asset` event stream needs change tracking in the inventory and is
+  deferred to the web UI work. All new types are JSON-tagged for the web UI.
 - TUI: the bottom pane has tabs **Packets | Flows | Assets** (`1`/`2`/`3`).
   `enter` on an asset opens a detail view listing every field, value, source
   and confidence. `/` filters by protocol.

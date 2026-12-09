@@ -55,6 +55,16 @@ sudo bin/erspan recv -i eth0 --session-id 10 --from 192.0.2.1 --json
 # Analyse an existing ERSPAN capture offline (no privileges)
 bin/erspan recv -r erspan-traffic.pcap --columns time,seq,src_ip,dst_ip,protocol,tcp_flags
 
+# Protocol analysis (on by default): packets with decoded protocol + summary,
+# flow records, and an asset table at exit
+bin/erspan recv -r erspan-traffic.pcap --output packets,flows,assets --columns time,src_ip,dst_ip,app,info
+
+# Only Modbus and DICOM on stdout; the complete inventory and flows to files
+bin/erspan recv -r erspan-traffic.pcap --app modbus,dicom --assets assets.json --flows flows.jsonl
+
+# DICOM on an extra port, patient identifiers decoded, JSON lines with "kind"
+sudo bin/erspan recv -i eth0 --port dicom=104,4242 --pii --json --output packets,assets
+
 bin/erspan ifaces   # list capture interfaces with MTU and addresses
 bin/erspan          # TUI
 ```

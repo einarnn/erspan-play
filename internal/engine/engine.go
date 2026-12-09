@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"erspan-generator/internal/analysis"
+	"erspan-generator/internal/assets"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/receiver"
 	"erspan-generator/internal/sender"
@@ -203,6 +204,32 @@ func (m *Manager) Status() Status {
 		}
 	}
 	return st
+}
+
+// recv returns the current or last receive session, if any.
+func (m *Manager) recv() *receiver.Receiver {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.rcv
+}
+
+// Flows returns up to limit active flows (0 = all) of the current receive
+// session, most recent first. Ended flows arrive as EventFlow.
+func (m *Manager) Flows(limit int) []analysis.FlowRecord {
+	if r := m.recv(); r != nil {
+		return r.Flows(limit)
+	}
+	return nil
+}
+
+// Assets returns the asset inventory of the current or last receive
+// session (nil if none, or analysis is off). It is a query, not an event
+// stream: UIs poll it.
+func (m *Manager) Assets() []assets.Asset {
+	if r := m.recv(); r != nil && r.Assets() != nil {
+		return r.Assets().Snapshot()
+	}
+	return nil
 }
 
 // Subscribe returns a channel of events and a function to unsubscribe (which

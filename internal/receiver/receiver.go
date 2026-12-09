@@ -209,6 +209,15 @@ func (r *Receiver) Info() Info { return r.info }
 // Assets is the asset inventory, or nil when analysis is off.
 func (r *Receiver) Assets() *assets.Inventory { return r.o.Assets }
 
+// Flows snapshots up to limit active flows (0 = all), most recent first;
+// nil when analysis is off.
+func (r *Receiver) Flows(limit int) []analysis.FlowRecord {
+	if r.o.Analyzer == nil {
+		return nil
+	}
+	return r.o.Analyzer.Flows().Snapshot(limit)
+}
+
 // Run processes packets until ctx is cancelled, the file ends, or the source
 // fails. It closes the source and output file on return.
 func (r *Receiver) Run(ctx context.Context) error {

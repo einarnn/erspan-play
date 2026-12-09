@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os/signal"
@@ -11,7 +10,6 @@ import (
 
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/engine"
-	"erspan-generator/internal/receiver"
 )
 
 // runHeadless drives a session to completion (EOF or signal) and returns the
@@ -19,7 +17,13 @@ import (
 func runHeadless(cfg config.Config, o cliOpts, stdout, stderr io.Writer) int {
 	m := engine.NewManager(cfg)
 	var events <-chan engine.Event
+	var out *recvOutput
 	if cfg.Mode == config.ModeRecv {
+		var err error
+		if out, err = newRecvOutput(stdout, cfg.UI.Columns, o); err != nil {
+			fmt.Fprintln(stderr, "error:", err)
+			return 1
+		}
 		ch, unsub := m.Subscribe(8192)
 		defer unsub()
 		events = ch
@@ -40,15 +44,12 @@ func runHeadless(cfg config.Config, o cliOpts, stdout, stderr io.Writer) int {
 		defer t.Stop()
 		tick = t.C
 	}
-	out := recordPrinter(stdout, cfg.UI.Columns, o.json)
 	prev := st
 	done := m.Done()
 	for {
 		select {
 		case ev := <-events:
-			if ev.Kind == engine.EventRecord {
-				out(*ev.Record)
-			}
+			out.event(ev)
 		case <-tick:
 			cur := m.Status()
 			fmt.Fprintln(stderr, statsLine(prev, cur))
@@ -61,11 +62,16 @@ func runHeadless(cfg config.Config, o cliOpts, stdout, stderr io.Writer) int {
 			for drained := false; !drained; {
 				select {
 				case ev := <-events:
-					if ev.Kind == engine.EventRecord {
-						out(*ev.Record)
-					}
+					out.event(ev)
 				default:
 					drained = true
+				}
+			}
+			code := 0
+			if out != nil {
+				if err := out.finish(m); err != nil {
+					fmt.Fprintln(stderr, "error:", err)
+					code = 1
 				}
 			}
 			final := m.Status()
@@ -74,7 +80,7 @@ func runHeadless(cfg config.Config, o cliOpts, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "error:", final.Error)
 				return 1
 			}
-			return 0
+			return code
 		}
 	}
 }
@@ -135,13 +141,4 @@ func humanBits(bps float64) string {
 		bps /= 1000
 	}
 	return fmt.Sprintf("%.1f Tb/s", bps)
-}
-
-func recordPrinter(w io.Writer, cols []string, asJSON bool) func(receiver.Record) {
-	if asJSON {
-		enc := json.NewEncoder(w)
-		return func(r receiver.Record) { _ = enc.Encode(r) }
-	}
-	fmt.Fprintln(w, receiver.FormatRow(cols, receiver.Title))
-	return func(r receiver.Record) { fmt.Fprintln(w, receiver.FormatRow(cols, r.Field)) }
 }

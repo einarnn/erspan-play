@@ -46,7 +46,7 @@ Each step ends with passing tests and a commit. `task test` = `go vet ./... && g
 | 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☑ |
 | 19 | TLS handshake parser: ClientHello SNI/ALPN + NPF `tls/1` fingerprint, ServerHello version/cipher, TLS ≤1.2 certificate hints, bounded handshake reassembly | Unit tests; tshark-checked; NPF encodings checked against the spec's mercury examples; fuzzed | ☑ |
 | 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests; receiver end-to-end; race | ☑ |
-| 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☐ |
+| 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☑ |
 | 22 | TUI: Packets/Flows/Assets tabs, asset detail, protocol filter | Model tests; render-fit tests; manual run | ☐ |
 | 23 | Docs (README, spec touch-ups) and Linux live suite extension (replay crafted multi-protocol pcap through the veth topology) | `task test`, `task integration` | ☐ |
 
@@ -106,3 +106,9 @@ Phase 2 notes:
   (step 22) polls a large inventory faster, cache the snapshot per change
   generation. The receiver owns the inventory (`Receiver.Assets()`); engine
   events/queries and JSON export are step 21.
+- Step 21: assets are a Manager query (`Assets()`), not an event stream;
+  pushing asset changes needs change tracking in the inventory and is left
+  for the web UI. The headless CLI reads the inventory once at exit, so it
+  cannot lose assets to a full event channel (packets and flows still can,
+  counted as `log-dropped`). `--app` filters stdout only; the `--flows`
+  and `--assets` files are complete.

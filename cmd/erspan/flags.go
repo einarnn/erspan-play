@@ -7,9 +7,11 @@ import (
 	"io"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"erspan-generator/internal/analysis/parsers/all"
 	"erspan-generator/internal/config"
 )
 
@@ -18,6 +20,57 @@ type cliOpts struct {
 	statsEvery time.Duration
 	json       bool
 	configPath string
+
+	// recv analysis output
+	output     map[string]bool // packets, flows, assets
+	apps       map[string]bool // nil = every protocol (and none)
+	assetsFile string
+	flowsFile  string
+}
+
+var outputs = []string{"packets", "flows", "assets"}
+
+// portFlag parses repeatable --port proto=p1,p2. The first occurrence for a
+// protocol replaces its ports from the config file; later ones add to them.
+type portFlag struct {
+	a    *config.Analysis
+	seen map[string]bool
+}
+
+func (p *portFlag) String() string { return "" }
+
+func (p *portFlag) Set(s string) error {
+	proto, list, ok := strings.Cut(s, "=")
+	if !ok || !slices.Contains(all.Names(), proto) {
+		return fmt.Errorf("want proto=port[,port...] with proto one of %s", strings.Join(all.Names(), ","))
+	}
+	if p.a.Ports == nil {
+		p.a.Ports = map[string][]int{}
+	}
+	if !p.seen[proto] {
+		p.a.Ports[proto] = []int{}
+		p.seen[proto] = true
+	}
+	for _, f := range strings.Split(list, ",") {
+		n, err := strconv.Atoi(strings.TrimSpace(f))
+		if err != nil {
+			return fmt.Errorf("port %q: not a number", f)
+		}
+		p.a.Ports[proto] = append(p.a.Ports[proto], n)
+	}
+	return nil
+}
+
+// set parses a comma-separated list, rejecting entries not in valid.
+func set(list, what string, valid []string) (map[string]bool, error) {
+	m := map[string]bool{}
+	for _, v := range strings.Split(list, ",") {
+		if v = strings.TrimSpace(v); !slices.Contains(valid, v) {
+			return nil, fmt.Errorf("%s %q: want one of %s", what, v, strings.Join(valid, ","))
+		}
+		m[v] = true
+	}
+	return m, nil
 }
 
 // configArg finds -c/--config in args without fully parsing them, so the
@@ -171,9 +224,20 @@ func parseRecv(args []string, out io.Writer) (config.Config, cliOpts, error) {
 	intFlag(fs, &r.SessionID, "only accept this ERSPAN session ID (-1 = any)", "session-id")
 	strFlag(fs, &r.From, "only accept ERSPAN from this outer source address", "from")
 	strFlag(fs, &r.WriteFile, "write decapsulated frames to this pcap file", "w", "write")
-	fs.BoolVar(&o.json, "json", false, "print records as JSON lines")
+	fs.BoolVar(&o.json, "json", false, "print JSON lines, each with kind: packet, flow or asset")
 	cols := strings.Join(c.UI.Columns, ",")
 	strFlag(fs, &cols, "comma-separated columns for text output: "+strings.Join(config.AllColumns, ","), "columns")
+	a := &c.Analysis
+	output, apps := "packets", ""
+	strFlag(fs, &output, "what to print to stdout: any of "+strings.Join(outputs, ","), "output")
+	strFlag(fs, &apps, "only these protocols in packet/flow output: "+strings.Join(all.Names(), ","), "app")
+	fs.BoolVar(&a.PII, "pii", a.PII, "decode patient identifiers and RADIUS/EAP user names")
+	fs.BoolVar(&a.Values, "values", a.Values, "decode bulk process values (Modbus registers, BACnet present-value)")
+	noAnalysis := fs.Bool("no-analysis", false, "disable protocol analysis")
+	noSniff := fs.Bool("no-sniff", false, "pick parsers by port only (no content sniffing)")
+	fs.Var(&portFlag{a: a, seen: map[string]bool{}}, "port", "parser ports as `proto=p1,p2` (repeatable; replaces that protocol's defaults)")
+	strFlag(fs, &o.assetsFile, "write the asset inventory as JSON to this file at exit", "assets")
+	strFlag(fs, &o.flowsFile, "write every flow record as a JSON line to this file", "flows")
 	if err := fs.Parse(args); err != nil {
 		return c, o, err
 	}
@@ -181,6 +245,23 @@ func parseRecv(args []string, out io.Writer) (config.Config, cliOpts, error) {
 		return c, o, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 	c.UI.Columns = strings.Split(cols, ",")
+	if o.output, err = set(output, "--output", outputs); err != nil {
+		return c, o, err
+	}
+	if apps != "" {
+		if o.apps, err = set(apps, "--app", all.Names()); err != nil {
+			return c, o, err
+		}
+	}
+	if *noAnalysis {
+		a.Enabled = false
+	}
+	if *noSniff {
+		a.Sniff = false
+	}
+	if !a.Enabled && (o.output["flows"] || o.output["assets"] || o.apps != nil || o.assetsFile != "" || o.flowsFile != "") {
+		return c, o, errors.New("--output flows/assets, --app, --assets and --flows need protocol analysis")
+	}
 	c.Mode = config.ModeRecv
 	return c, o, nil
 }

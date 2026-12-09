@@ -17,6 +17,15 @@ import (
 	"erspan-generator/internal/refdata"
 )
 
+// Names lists every parser's protocol name, in registration order.
+func Names() []string {
+	var n []string
+	for _, p := range Parsers(nil) { // constructors only store db
+		n = append(n, p.Name())
+	}
+	return n
+}
+
 // Parsers returns a fresh instance of every parser; db supplies registry
 // lookups (IANA enterprise numbers, BACnet vendors, DICOM UID roots).
 func Parsers(db *refdata.DB) []analysis.Parser {
