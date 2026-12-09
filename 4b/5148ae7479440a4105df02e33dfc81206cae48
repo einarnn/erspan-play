@@ -1,0 +1,64 @@
+internal/config/config.go
+  s_91c7a032cd9287::t_34fb9d102eacc5 73
+internal/assets/assets.go
+  s_91c7a032cd9287::t_4510374ca4405b 22,81,126-152,154-156,226
+internal/tui/analysis_test.go
+  s_91c7a032cd9287::t_e99844bfb6872c 163
+  s_91c7a032cd9287::t_151c225be94918 20,164,166
+internal/tui/tui.go
+  s_91c7a032cd9287::t_076537a755baf8 20,33-34,64-65,86,137-141,202-204,294-295,342-349,537-539,546-550
+internal/macfilter/macfilter_test.go
+  s_91c7a032cd9287::t_8cf155ff338d95 1-110
+internal/assets/assets_test.go
+  s_91c7a032cd9287::t_706cdf29d6cec1 14,298-360
+  s_91c7a032cd9287::t_539f2121b9144e 7
+cmd/erspan/flags.go
+  s_91c7a032cd9287::t_8f22299cd34a2b 16,242-243,265,267-269
+  s_91c7a032cd9287::t_8c376bb4e39a51 266
+internal/receiver/receiver.go
+  s_91c7a032cd9287::t_19b9fb4168e191 209-211
+internal/macfilter/macfilter.go
+  s_91c7a032cd9287::t_afa37f886a2883 1-283
+internal/engine/engine_test.go
+  s_91c7a032cd9287::t_6db139a124ac17 224-279
+  s_91c7a032cd9287::t_37d938a6eef587 9,20
+cmd/erspan/tui.go
+  s_91c7a032cd9287::t_8f22299cd34a2b 8,23-25
+SPECIFICATION.md
+  s_91c7a032cd9287::t_ddea13b928322c 249-253,259,544-561,594,600
+cmd/erspan/headless.go
+  s_91c7a032cd9287::t_8f22299cd34a2b 13,20
+internal/tui/view.go
+  s_91c7a032cd9287::t_076537a755baf8 52-53,93-94,96,549-550
+README.md
+  s_91c7a032cd9287::t_ddea13b928322c 110-111,172-179
+internal/engine/engine.go
+  s_91c7a032cd9287::t_19b9fb4168e191 16,71-73,135,240-320
+  s_91c7a032cd9287::t_5d015ed15cbf47 321
+PLAN.md
+  s_91c7a032cd9287::t_ddea13b928322c 131-137
+internal/tui/exclude_test.go
+  s_91c7a032cd9287::t_6d8673879ab0bb 80
+  s_91c7a032cd9287::t_482daf2852caf2 1-79,81-163
+internal/tui/exclude.go
+  s_91c7a032cd9287::t_2be1526bd8457b 1-108,110-162,168-184,186
+  s_91c7a032cd9287::t_6d8673879ab0bb 109,163-167,185
+cmd/erspan/main_test.go
+  s_91c7a032cd9287::t_bd2bcdf8bf33ad 20,289-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4b5148ae7479440a4105df02e33dfc81206cae48",
+  "prompts": {},
+  "sessions": {
+    "s_91c7a032cd9287": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe9cf904-e69c-4096-acd2-b10757c89acd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Einar Nilsen-Nygaard <einarnn@gmail.com>"
+    }
+  }
+}
