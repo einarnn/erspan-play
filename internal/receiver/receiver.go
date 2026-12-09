@@ -22,6 +22,7 @@ import (
 
 	"erspan-generator/internal/analysis"
 	"erspan-generator/internal/analysis/parsers/all"
+	"erspan-generator/internal/assets"
 	"erspan-generator/internal/capture"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
@@ -55,6 +56,7 @@ type Options struct {
 	WriteFile string     // pcap of inner frames; "" = none
 	Emit      func(Record)
 	Analyzer  *analysis.Analyzer // nil = no protocol analysis
+	Assets    *assets.Inventory  // nil = no inventory (requires Analyzer)
 }
 
 type Info struct {
@@ -111,6 +113,7 @@ func Open(c config.Recv, a config.Analysis, sinks Sinks) (*Receiver, error) {
 		return nil, err
 	}
 	var an *analysis.Analyzer
+	var inv *assets.Inventory
 	if a.Enabled {
 		db, err := refdata.Default()
 		if a.RefdataDir != "" {
@@ -122,6 +125,7 @@ func Open(c config.Recv, a config.Analysis, sinks Sinks) (*Receiver, error) {
 		if an, err = analysis.NewAnalyzer(all.Parsers(db), a, analysis.Sinks{Flow: sinks.Flow}); err != nil {
 			return nil, err
 		}
+		inv = assets.New(db, assets.Config{RouterIPThreshold: a.RouterIPThreshold})
 	}
 	iface := c.Interface
 	if iface == "" && c.ReadFile == "" {
@@ -134,7 +138,7 @@ func Open(c config.Recv, a config.Analysis, sinks Sinks) (*Receiver, error) {
 	if err != nil {
 		return nil, err
 	}
-	o := Options{SessionID: c.SessionID, WriteFile: c.WriteFile, Emit: sinks.Record, Analyzer: an}
+	o := Options{SessionID: c.SessionID, WriteFile: c.WriteFile, Emit: sinks.Record, Analyzer: an, Assets: inv}
 	if c.From != "" {
 		o.From = netip.MustParseAddr(c.From).Unmap() // validated
 	}
@@ -201,6 +205,9 @@ func New(src capture.Source, o Options) (*Receiver, error) {
 }
 
 func (r *Receiver) Info() Info { return r.info }
+
+// Assets is the asset inventory, or nil when analysis is off.
+func (r *Receiver) Assets() *assets.Inventory { return r.o.Assets }
 
 // Run processes packets until ctx is cancelled, the file ends, or the source
 // fails. It closes the source and output file on return.
@@ -342,8 +349,12 @@ func (r *Receiver) handle(data []byte, ci gopacket.CaptureInfo) {
 	rec, gp := newRecord(h, inner)
 	rec.Time, rec.OuterSrc, rec.OuterDst = ts, src.String(), outerDst.String()
 	if an := r.o.Analyzer; an != nil {
-		if rec.App = an.Process(analysis.NewPacket(gp, ts, h.SessionID, h.VLAN, h.Truncated)); rec.App != nil {
+		pk := analysis.NewPacket(gp, ts, h.SessionID, h.VLAN, h.Truncated)
+		if rec.App = an.Process(pk); rec.App != nil {
 			r.c.analyzed.Add(1)
+		}
+		if r.o.Assets != nil {
+			r.o.Assets.Observe(pk, rec.App)
 		}
 	}
 	if r.o.Emit != nil {

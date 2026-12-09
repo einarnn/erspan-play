@@ -35,6 +35,12 @@ func gre(h erspan.Header, inner []byte) []byte {
 // run feeds a pcap file through a receiver and returns records and stats.
 func run(t *testing.T, path string, mut func(*config.Recv)) ([]Record, Stats) {
 	t.Helper()
+	return runWith(t, path, mut, nil)
+}
+
+// runWith is run that also hands the finished receiver to after.
+func runWith(t *testing.T, path string, mut func(*config.Recv), after func(*Receiver)) ([]Record, Stats) {
+	t.Helper()
 	c := config.Default().Recv
 	c.ReadFile = path
 	if mut != nil {
@@ -47,6 +53,9 @@ func run(t *testing.T, path string, mut func(*config.Recv)) ([]Record, Stats) {
 	}
 	if err := r.Run(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	if after != nil {
+		after(r)
 	}
 	return recs, r.Stats()
 }
@@ -338,7 +347,13 @@ func TestParsersRunOnDecapsulatedFrames(t *testing.T) {
 	_ = (&layers.DNS{ID: 7, Questions: []layers.DNSQuestion{{Name: []byte("cloud.vendor.example"), Type: layers.DNSTypeA, Class: layers.DNSClassIN}}}).
 		SerializeTo(q, gopacket.SerializeOptions{FixLengths: true})
 	in := testutil.Frame{SrcIP: net.ParseIP("10.0.0.1"), DstIP: net.ParseIP("10.0.0.53"), Proto: "udp", SrcPort: 40000, DstPort: 53, Payload: q.Bytes()}.Build(t)
-	recs, st := run(t, writePcap(t, testutil.WrapOuter(t, v4a, v4b, gre(erspan.Header{SessionID: 1}, in))), nil)
+	recs, st := runWith(t, writePcap(t, testutil.WrapOuter(t, v4a, v4b, gre(erspan.Header{SessionID: 1}, in))), nil, func(r *Receiver) {
+		as := r.Assets().Snapshot()
+		if len(as) != 1 || as[0].MAC != "02:00:00:00:00:0a" || as[0].Best("domain") != "cloud.vendor.example" ||
+			as[0].Best("mac_randomized") != "true" || len(as[0].Sessions) != 1 || as[0].Sessions[0] != 1 {
+			t.Errorf("assets %+v", as)
+		}
+	})
 	if len(recs) != 1 || recs[0].App == nil || recs[0].App.Protocol != "dns" || recs[0].App.Info != "dns query A cloud.vendor.example" {
 		t.Fatalf("records %+v", recs)
 	}

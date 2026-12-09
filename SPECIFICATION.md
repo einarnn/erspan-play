@@ -478,22 +478,52 @@ recorded as `mac_randomized`.
 
 ### 9.7 Asset inventory
 
+Observations are stored raw, keyed by the (MAC, IP, Sub) they describe —
+frame sightings under the sender's MAC and IP, OUI results under the MAC
+alone, hints under their subject — and resolved into assets when a snapshot
+is taken. Every rule below is therefore applied retroactively: a MAC that
+is classed as a router after its ninth address has not already absorbed the
+hints of the devices behind it.
+
 - Asset key: MAC address, plus `Sub` for devices behind a gateway (these are
-  distinct assets linked to their gateway). A gateway with exactly one Modbus
-  sub-device and no `modbus-gateway` role is folded into a single asset: a
-  native Modbus/TCP device answering on unit 1 is indistinguishable from a
-  gateway with one serial device, and the former is far more common.
+  distinct assets linked to their gateway via `parent`). A gateway with
+  exactly one Modbus sub-device and no `modbus-gateway` role is folded into a
+  single asset: a native Modbus/TCP device answering on unit 1 is
+  indistinguishable from a gateway with one serial device, and the former is
+  far more common.
 - Hints with source `dicom.dataset.*` are dropped for assets with
   `role=dicom-forwarder`: the equipment module describes the acquiring
-  device, which a PACS is not. A MAC seen as the source of more than 8 distinct IPs
-  is classed as a **router**: it gets its own asset, and hints for IPs behind
-  it are keyed by IP. An IP-keyed asset merges into a MAC-keyed asset when a
-  binding appears (DHCP ACK, RADIUS Framed-IP, ARP, or direct L2 adjacency).
+  device, which a PACS is not.
+- **Routers.** A MAC associated, as source or destination, with more than
+  `router_ip_threshold` (default 8) distinct addresses is a router. IPv4
+  addresses count individually, IPv6 addresses per /64 (rotating privacy
+  addresses would otherwise make every long-lived host a router), and
+  link-local addresses not at all. Destinations count so that one-way
+  mirroring still detects the gateway. A router gets its own asset; the
+  observations made through it, (router MAC, IP), become **IP-keyed** assets
+  with `behind` set to the router MAC.
+- **Bindings.** An IP-keyed observation joins a MAC-keyed asset when its IP
+  is bound to that MAC: by an `ip` hint with a MAC subject (DHCP ACK yiaddr
+  and ciaddr, DHCPv6 IA address, RADIUS Framed-IP, mDNS/LLMNR A records,
+  LLDP/CDP management addresses), by ARP, or by direct L2 adjacency (the IP
+  seen as the source address of a non-router MAC). Explicit bindings win
+  over adjacency; the latest binding of an IP wins. A router's MAC can only
+  claim an IP by link-layer evidence (ARP, LLDP, CDP): other `ip` hints carry
+  the L2 sender as subject and would pull routed devices into the router.
+  Observations with an IP but no MAC (e.g. a RADIUS Calling-Station-Id IP)
+  resolve the same way, or stay IP-keyed.
+- The source MAC's OUI vendor (confidence 30, source `oui`) or
+  `mac_randomized=true` for locally administered MACs is recorded per frame
+  against the MAC alone, never against routed IPs.
 - Each field keeps every distinct observed value with its sources, highest
   confidence, count and first/last seen. The *best* value is the highest
   confidence, then the most recent.
-- Assets also record IPs, protocols spoken, roles, VLANs, ERSPAN sessions and
-  first/last seen.
+- Assets also record IPs (seen as sender or via `ip` hints), protocols
+  spoken (as sender), roles, VLANs, ERSPAN sessions and first/last seen.
+  Multicast/broadcast MACs and unspecified, multicast or broadcast IPs are
+  never subjects.
+- Bounded memory: at most 100 000 observation keys (further ones are dropped
+  and counted) and 64 distinct values per field per key.
 - Inventory lives in memory and is exported as JSON (snapshot on demand and at
   exit). Persistent storage is deferred to the web UI work.
 

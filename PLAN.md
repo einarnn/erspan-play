@@ -45,7 +45,7 @@ Each step ends with passing tests and a commit. `task test` = `go vet ./... && g
 | 17 | HL7 v2 / MLLP parser (MSH, SFT, EQU, OBX-18, MSA; PII gating) | tshark-checked; partial messages; custom separators | ☑ |
 | 18 | DICOM UL parser (A-ASSOCIATE/RELEASE/ABORT, P-DATA, DIMSE commands, per-flow transfer syntax, dataset tag scan; PII gating) | tshark-checked; tags straddling segments; explicit/implicit VR | ☑ |
 | 19 | TLS handshake parser: ClientHello SNI/ALPN + NPF `tls/1` fingerprint, ServerHello version/cipher, TLS ≤1.2 certificate hints, bounded handshake reassembly | Unit tests; tshark-checked; NPF encodings checked against the spec's mercury examples; fuzzed | ☑ |
-| 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests | ☐ |
+| 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests; receiver end-to-end; race | ☑ |
 | 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☐ |
 | 22 | TUI: Packets/Flows/Assets tabs, asset detail, protocol filter | Model tests; render-fit tests; manual run | ☐ |
 | 23 | Docs (README, spec touch-ups) and Linux live suite extension (replay crafted multi-protocol pcap through the veth topology) | `task test`, `task integration` | ☐ |
@@ -95,3 +95,14 @@ Phase 2 notes:
   certificate vendor/serial heuristics (self-signed O, IDevID issuer O, EV
   exclusion) are unvalidated against real device certificates. Fuzzed as a
   two-segment flow.
+- Step 20: assets are resolved at snapshot time from raw (MAC, IP, Sub)
+  observations, so router reclassification, late DHCP bindings, the Modbus
+  fold and the forwarder rule apply retroactively. Deviations from the
+  original §9.7 wording, now in the spec: router detection counts IPv6 per
+  /64 and ignores link-local (privacy addresses), counts destination as well
+  as source addresses (one-way mirroring), and router MACs only take
+  bindings from ARP/LLDP/CDP. Snapshot cost is O(observations) per call:
+  fine for an inventory of thousands polled every second or two; if the TUI
+  (step 22) polls a large inventory faster, cache the snapshot per change
+  generation. The receiver owns the inventory (`Receiver.Assets()`); engine
+  events/queries and JSON export are step 21.
