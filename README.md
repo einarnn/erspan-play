@@ -123,6 +123,13 @@ The Flows tab shows active flows (most recent first) followed by the last
 after a session stops (e.g. after reading a file). Both refresh once a
 second while visible.
 
+On a wider terminal, the text columns (addresses, INFO, client/server,
+vendor, model, name, IPs, protocols, roles, sources) widen. Each one grows
+only as far as the longest value it has shown this session, up to a cap
+(e.g. 39 for an IP address), and never shrinks back. That stops IPv4
+addresses from taking room that INFO could use, and keeps a following log
+from jittering. Whatever is left over goes to the last column.
+
 ## Protocol analysis and asset inventory
 
 `recv` decodes the mirrored traffic and builds an inventory of the devices

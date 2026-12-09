@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -251,43 +252,62 @@ func (m *Model) packetLines(rows int) (string, []string, string) {
 	if !m.follow {
 		mode = "paused"
 	}
+	tcols := make([]column, len(cols))
+	for i, c := range cols {
+		tcols[i] = column{c, receiver.Columns[c].Width, receiver.Columns[c].Max, false}
+	}
+	var cells [][]string
+	for i := top; i < len(recs) && i < top+rows; i++ {
+		r := make([]string, len(cols))
+		for j, c := range cols {
+			r[j] = recs[i].Field(c)
+		}
+		cells = append(cells, r)
+	}
+	ws := m.fit("packets", tcols, cells)
 	var lines []string
 	for i := top; i < len(recs) && i < top+rows; i++ {
-		lines = append(lines, receiver.FormatRow(cols, recs[i].Field))
+		lines = append(lines, receiver.FormatRowWidths(cols, ws, recs[i].Field))
 	}
-	return receiver.FormatRow(cols, receiver.Title), lines, fmt.Sprintf("%s — %d records", mode, len(recs))
+	return receiver.FormatRowWidths(cols, ws, receiver.Title), lines, fmt.Sprintf("%s — %d records", mode, len(recs))
 }
 
-// listLines renders rows of a cursor list, highlighting the cursor when
-// the pane has focus.
-func (m *Model) listLines(l *listState, n, rows int, row func(int) string) []string {
+// listLines renders the visible rows of a cursor list as a table, and its
+// header, highlighting the cursor when the pane has focus.
+func (m *Model) listLines(l *listState, table string, cols []column, n, rows int, cells func(int) []string) (string, []string) {
 	l.clamp(n, rows)
-	var lines []string
+	var vis [][]string
 	for i := l.top; i < n && i < l.top+rows; i++ {
-		r := row(i)
-		if i == l.cur && m.focus == focusLog {
+		vis = append(vis, cells(i))
+	}
+	ws := m.fit(table, cols, vis)
+	var lines []string
+	for j, c := range vis {
+		r := tableRow(cols, ws, c...)
+		if l.top+j == l.cur && m.focus == focusLog {
 			r = selected.Render(r)
 		}
 		lines = append(lines, r)
 	}
-	return lines
+	return header(cols, ws), lines
 }
 
-const flowHead = "CLIENT                 SERVER                 L4   APP          PKTS    BYTES      DUR STATE         TXN m/u/o RTT"
+var flowCols = []column{{"CLIENT", 22, 47, false}, {"SERVER", 22, 47, false}, {"L4", 4, 0, false}, {"APP", 7, 0, false},
+	{"PKTS", 9, 0, true}, {"BYTES", 8, 0, true}, {"DUR", 8, 0, true}, {"STATE", 13, 0, false}, {"TXN m/u/o RTT", 14, 0, false}}
 
 func (m *Model) flowLines(rows int) (string, []string, string) {
 	fs := m.visibleFlows()
-	lines := m.listLines(&m.flowList, len(fs), rows, func(i int) string { return flowRow(fs[i]) })
+	head, lines := m.listLines(&m.flowList, "flows", flowCols, len(fs), rows, func(i int) []string { return flowCells(fs[i]) })
 	n := 0
 	for _, f := range fs {
 		if f.Event != "end" {
 			n++
 		}
 	}
-	return flowHead, lines, fmt.Sprintf("%d active, %d ended", n, len(fs)-n)
+	return head, lines, fmt.Sprintf("%d active, %d ended", n, len(fs)-n)
 }
 
-func flowRow(f analysis.FlowRecord) string {
+func flowCells(f analysis.FlowRecord) []string {
 	state := "active"
 	if f.Event == "end" {
 		state = "end:" + f.Reason
@@ -296,16 +316,16 @@ func flowRow(f analysis.FlowRecord) string {
 	if f.Matched+f.Unanswered+f.Orphans > 0 {
 		txn = fmt.Sprintf("%d/%d/%d %s", f.Matched, f.Unanswered, f.Orphans, f.RTTAvg.Round(time.Microsecond))
 	}
-	return fmt.Sprintf("%-22s %-22s %-4s %-7s %9s %8s %8s %-13s %s", trunc(f.Client, 22), trunc(f.Server, 22), f.Transport,
-		trunc(orDash(f.App), 7), fmt.Sprintf("%d/%d", f.ClientPkts, f.ServerPkts), humanBytes(f.ClientBytes+f.ServerBytes),
-		f.Last.Sub(f.First).Round(time.Millisecond), trunc(state, 13), txn)
+	return []string{f.Client, f.Server, f.Transport, orDash(f.App), fmt.Sprintf("%d/%d", f.ClientPkts, f.ServerPkts),
+		humanBytes(f.ClientBytes + f.ServerBytes), f.Last.Sub(f.First).Round(time.Millisecond).String(), state, txn}
 }
 
-const assetHead = "ASSET               VENDOR             MODEL            NAME               IPS             PROTOCOLS    ROLES"
+var assetCols = []column{{"ASSET", 19, 40, false}, {"VENDOR", 18, 32, false}, {"MODEL", 16, 32, false}, {"NAME", 18, 40, false},
+	{"IPS", 15, 40, false}, {"PROTOCOLS", 12, 30, false}, {"ROLES", 12, 60, false}}
 
 func (m *Model) assetLines(rows int) (string, []string, string) {
 	as := m.visibleAssets()
-	lines := m.listLines(&m.assetList, len(as), rows, func(i int) string {
+	head, lines := m.listLines(&m.assetList, "assets", assetCols, len(as), rows, func(i int) []string {
 		a := as[i]
 		key := a.Key
 		if a.Router {
@@ -319,12 +339,14 @@ func (m *Model) assetLines(rows int) (string, []string, string) {
 		if len(a.IPs) > 2 {
 			ips += fmt.Sprintf(",+%d", len(a.IPs)-2)
 		}
-		return fmt.Sprintf("%-19s %-18s %-16s %-18s %-15s %-12s %s", trunc(key, 19), trunc(orDash(a.Best("vendor")), 18),
-			trunc(orDash(a.Best("model")), 16), trunc(orDash(name), 18), trunc(orDash(ips), 15),
-			trunc(orDash(strings.Join(a.Protocols, ",")), 12), orDash(strings.Join(a.Roles, ",")))
+		return []string{key, orDash(a.Best("vendor")), orDash(a.Best("model")), orDash(name), orDash(ips),
+			orDash(strings.Join(a.Protocols, ",")), orDash(strings.Join(a.Roles, ","))}
 	})
-	return assetHead, lines, fmt.Sprintf("%d assets — enter for details", len(as))
+	return head, lines, fmt.Sprintf("%d assets — enter for details", len(as))
 }
+
+var detailCols = []column{{"FIELD", 16, 0, false}, {"CONF", 4, 0, true}, {"COUNT", 6, 0, true}, {"LAST", 8, 0, false},
+	{"SOURCES", 28, 60, false}, {"VALUE", 0, 0, false}}
 
 // detailView lists every field, value, source and confidence of one asset.
 func (m *Model) detailView(h int) string {
@@ -357,22 +379,111 @@ func (m *Model) detailView(h int) string {
 		kv("identity", ident), kv("ips", strings.Join(a.IPs, ", ")), kv("protocols", strings.Join(a.Protocols, ", ")),
 		kv("roles", strings.Join(a.Roles, ", ")), kv("vlans", u16s(a.VLANs)), kv("sessions", u16s(a.Sessions)),
 		kv("seen", a.FirstSeen.Format("2006-01-02 15:04:05")+" – "+a.LastSeen.Format("2006-01-02 15:04:05")), "",
-		dim.Render(fmt.Sprintf("%-16s %4s %6s %-8s %-28s %s", "FIELD", "CONF", "COUNT", "LAST", "SOURCES", "VALUE")),
 	}
-	fields := slices.Sorted(maps.Keys(a.Fields))
-	for _, f := range fields {
+	var cells [][]string
+	for _, f := range slices.Sorted(maps.Keys(a.Fields)) {
 		for j, v := range a.Fields[f] {
 			name := f
 			if j > 0 {
 				name = ""
 			}
-			lines = append(lines, fmt.Sprintf("%-16s %4d %6d %-8s %-28s %s", trunc(name, 16), v.Confidence, v.Count,
-				v.LastSeen.Format("15:04:05"), trunc(strings.Join(v.Sources, ","), 28), v.Value))
+			cells = append(cells, []string{name, fmt.Sprint(v.Confidence), fmt.Sprint(v.Count),
+				v.LastSeen.Format("15:04:05"), strings.Join(v.Sources, ","), v.Value})
 		}
+	}
+	ws := m.fit("detail:"+a.Key, detailCols, cells)
+	lines = append(lines, dim.Render(header(detailCols, ws)))
+	for _, c := range cells {
+		lines = append(lines, tableRow(detailCols, ws, c...))
 	}
 	rows := max(0, h-3)
 	m.detailTop = max(0, min(m.detailTop, len(lines)-rows))
 	return box(focusPane, "Asset "+a.Key, lines[m.detailTop:], m.width, h)
+}
+
+// column is a table column of width w at the narrowest layout. One with
+// max > w takes an even share of the spare width of a wider pane, up to max
+// and to the content it has shown (see fit).
+// Left-aligned cells are cut to the width; right-aligned (numbers) are not.
+type column struct {
+	title  string
+	w, max int
+	right  bool
+}
+
+// innerWidth is the text width inside a full-width pane (border + padding).
+func (m *Model) innerWidth() int { return m.width - 4 }
+
+// fit returns a table's column widths. A growable column widens, as far as
+// the pane allows, to the widest cell it has shown this session, up to its
+// max: columns don't waste room on short values (IPv4 in a column sized for
+// IPv6), and never shrink back, so a following log doesn't jitter.
+func (m *Model) fit(table string, cols []column, rows [][]string) []int {
+	if m.colSeen == nil {
+		m.colSeen = map[string]int{}
+	}
+	ws, maxes := make([]int, len(cols)), make([]int, len(cols))
+	for i, c := range cols {
+		k := table + "/" + c.title
+		for _, r := range rows {
+			m.colSeen[k] = max(m.colSeen[k], utf8.RuneCountInString(r[i]))
+		}
+		ws[i], maxes[i] = c.w, min(c.max, max(c.w, m.colSeen[k]))
+	}
+	return widen(ws, maxes, m.innerWidth())
+}
+
+// widen hands the room left in avail, after the widths ws and one-space
+// separators, to the columns whose max exceeds their width, in even shares
+// and never past max. The last column is unpadded: its width only reserves
+// room, and whatever no column can take is left to it.
+func widen(ws, maxes []int, avail int) []int {
+	out := slices.Clone(ws)
+	spare := avail - (len(ws) - 1)
+	for _, w := range ws {
+		spare -= w
+	}
+	for spare > 0 {
+		var grow []int
+		for i := range out {
+			if out[i] < maxes[i] {
+				grow = append(grow, i)
+			}
+		}
+		if len(grow) == 0 {
+			break
+		}
+		share := max(1, spare/len(grow))
+		for _, i := range grow {
+			d := min(share, maxes[i]-out[i], spare)
+			out[i] += d
+			spare -= d
+		}
+	}
+	return out
+}
+
+func tableRow(cols []column, ws []int, cells ...string) string {
+	var b strings.Builder
+	for i, c := range cells {
+		switch {
+		case i == len(cells)-1:
+			b.WriteString(c)
+		case cols[i].right:
+			fmt.Fprintf(&b, "%*s ", ws[i], c)
+		default:
+			fmt.Fprintf(&b, "%-*s ", ws[i], trunc(c, ws[i]))
+		}
+	}
+	return b.String()
+}
+
+func header(cols []column, ws []int) string {
+	titles := make([]string, len(cols))
+	for i, c := range cols {
+		titles[i] = c.title
+	}
+	return tableRow(cols, ws, titles...)
 }
 
 // trunc cuts s to w runes, marking the cut.

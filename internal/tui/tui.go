@@ -128,6 +128,7 @@ type Model struct {
 	assetList  listState
 	detail     *assets.Asset // asset detail overlay
 	detailTop  int
+	colSeen    map[string]int // widest cell shown per table column this session (see fit)
 
 	msg    string
 	msgErr bool
@@ -197,7 +198,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.prev, m.lastRate, m.pps, m.bps = m.status, time.Now(), 0, 0
 			m.info("started")
 			if m.cfg.Mode == config.ModeRecv {
-				m.log, m.active, m.ended, m.assetSnap = m.log[:0], nil, nil, nil
+				m.log, m.active, m.ended, m.assetSnap, m.colSeen = m.log[:0], nil, nil, nil, nil
 				m.flowList, m.assetList, m.lastPoll = listState{}, listState{}, time.Time{}
 			}
 		}

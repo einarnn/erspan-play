@@ -17,6 +17,7 @@ import (
 	"erspan-generator/internal/assets"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/erspan"
+	"erspan-generator/internal/receiver"
 	"erspan-generator/internal/testutil"
 )
 
@@ -152,7 +153,7 @@ func TestRenderFitsWithAnalysisTabs(t *testing.T) {
 	a := assets.Asset{Key: "00:00:0c:00:00:01/bacnet:65535:" + long, MAC: "00:00:0c:00:00:01", Router: true,
 		IPs: []string{"10.0.0.1", "10.0.0.2", "10.0.0.3"}, Roles: []string{long}, Protocols: []string{"tls", "dns"},
 		Fields: map[string][]assets.Value{"fingerprint": {{Value: long, Sources: []string{"tls.npf"}, Confidence: 60, Count: 1}}}}
-	for _, sz := range [][2]int{{120, 40}, {80, 24}, {60, 20}} {
+	for _, sz := range [][2]int{{240, 50}, {120, 40}, {80, 24}, {60, 20}} {
 		cfg := config.Default()
 		cfg.Mode = config.ModeRecv
 		m := newModel(t, cfg)
@@ -172,5 +173,83 @@ func TestRenderFitsWithAnalysisTabs(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestWiden(t *testing.T) {
+	for _, c := range []struct {
+		avail int
+		want  []int
+	}{
+		{10, []int{4, 4, 2}},   // narrower than the minimum: unchanged
+		{17, []int{7, 6, 2}},   // 5 spare: 2+2, then the second column is full
+		{100, []int{10, 6, 2}}, // capped; the rest is left to the last column
+	} {
+		if got := widen([]int{4, 4, 2}, []int{10, 6, 0}, c.avail); !slices.Equal(got, c.want) {
+			t.Errorf("avail %d: %v, want %v", c.avail, got, c.want)
+		}
+	}
+	// A last column with a max of its own shares the spare room.
+	if got := widen([]int{4, 4, 2}, []int{10, 10, 10}, 20); !slices.Equal(got, []int{7, 7, 4}) {
+		t.Errorf("growable last column: %v", got)
+	}
+}
+
+// Variable-width columns grow with the terminal and stay aligned with their
+// headers.
+func TestColumnsWidenWithTerminal(t *testing.T) {
+	client, server := "[2001:db8:aaaa:bbbb::1]:50000", "[2001:db8:aaaa:bbbb::2]:443"
+	vendor := "Philips Medical Systems"
+	cfg := config.Default()
+	cfg.Mode, cfg.UI.Columns = config.ModeRecv, []string{"src_ip", "dst_ip", "protocol", "info"}
+	m := newModel(t, cfg)
+	m.log = []receiver.Record{{SrcIP: "2001:db8:aaaa:bbbb::1", DstIP: "2001:db8:aaaa:bbbb::2", Protocol: "TCP"}}
+	m.ended = []analysis.FlowRecord{{Event: "end", Reason: "fin", Transport: "tcp", Client: client, Server: server, App: "tls"}}
+	m.assetSnap = []assets.Asset{{Key: "00:09:fb:00:00:01", MAC: "00:09:fb:00:00:01", Roles: []string{"hl7-sender", "dicom-scu:ct-image"},
+		Fields: map[string][]assets.Value{"vendor": {{Value: vendor, Confidence: 80}}}}}
+	aligned := func(head, row, title, val string) bool {
+		return strings.Index(head, title) == strings.Index(row, val) && strings.Index(row, val) >= 0
+	}
+	for _, w := range []int{100, 220} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+		wide := w > 200
+		head, rows, _ := m.flowLines(5)
+		if strings.Contains(rows[0], client) != wide || wide && !aligned(head, rows[0], "SERVER", server) {
+			t.Errorf("width %d flows:\n%s\n%s", w, head, rows[0])
+		}
+		head, rows, _ = m.assetLines(5)
+		if strings.Contains(rows[0], vendor) != wide || wide && !aligned(head, rows[0], "MODEL", "-") ||
+			wide && (lipgloss.Width(head) > m.innerWidth() || lipgloss.Width(rows[0]) > m.innerWidth()) {
+			t.Errorf("width %d assets:\n%s\n%s", w, head, rows[0])
+		}
+		head, rows, _ = m.packetLines(5)
+		if wide && !aligned(head, rows[0], "DST IP", "2001:db8:aaaa:bbbb::2") || wide && !aligned(head, rows[0], "PROTO", "TCP") {
+			t.Errorf("width %d packets:\n%s\n%s", w, head, rows[0])
+		}
+	}
+}
+
+// Columns grow only as far as their content, and don't shrink back.
+func TestColumnsFitContent(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode, cfg.UI.Columns = config.ModeRecv, []string{"src_ip", "dst_ip", "info"}
+	m := newModel(t, cfg)
+	m.Update(tea.WindowSizeMsg{Width: 220, Height: 40})
+	gap := func() int {
+		head, _, _ := m.packetLines(5)
+		return strings.Index(head, "DST IP") - strings.Index(head, "SRC IP")
+	}
+	v4 := receiver.Record{SrcIP: "10.0.0.1", DstIP: "10.0.0.2"}
+	m.log = []receiver.Record{v4}
+	if g := gap(); g != 16 {
+		t.Fatalf("IPv4 only: SRC IP column %d wide, want the minimum 15", g-1)
+	}
+	m.log = append(m.log, receiver.Record{SrcIP: "2001:db8:aaaa:bbbb:cccc:dddd:eeee:1", DstIP: "::1"})
+	if g := gap(); g != 36 {
+		t.Fatalf("IPv6: SRC IP column %d wide, want 35", g-1)
+	}
+	m.log = []receiver.Record{v4}
+	if g := gap(); g != 36 {
+		t.Fatalf("column shrank back to %d", g-1)
 	}
 }
