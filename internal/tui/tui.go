@@ -3,12 +3,17 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"erspan-generator/internal/analysis"
+	"erspan-generator/internal/analysis/parsers/all"
+	"erspan-generator/internal/assets"
 	"erspan-generator/internal/capture"
 	"erspan-generator/internal/config"
 	"erspan-generator/internal/engine"
@@ -22,6 +27,8 @@ type Controller interface {
 	Stop() error
 	Status() engine.Status
 	Subscribe(buf int) (<-chan engine.Event, func())
+	Flows(limit int) []analysis.FlowRecord
+	Assets() []assets.Asset
 }
 
 const (
@@ -29,7 +36,32 @@ const (
 	tickEvery    = 250 * time.Millisecond
 	drainPerTick = 50000
 	defaultPath  = "erspan.yaml"
+	maxEnded     = 2000        // ended flows kept for the Flows tab
+	maxFlowView  = 5000        // active flows fetched per poll
+	pollEvery    = time.Second // Flows/Assets refresh (snapshots are not free)
 )
+
+// tab selects the recv-mode bottom pane.
+type tab int
+
+const (
+	tabPackets tab = iota
+	tabFlows
+	tabAssets
+)
+
+var tabNames = []string{"Packets", "Flows", "Assets"}
+
+type promptKind int
+
+const (
+	promptSave promptKind = iota
+	promptLoad
+	promptFilter
+)
+
+// listState is a cursor and viewport over a list.
+type listState struct{ cur, top int }
 
 type focus int
 
@@ -45,6 +77,7 @@ const (
 	overlayIfaces
 	overlayColumns
 	overlayPrompt
+	overlayAsset
 )
 
 type (
@@ -74,15 +107,27 @@ type Model struct {
 	editing       bool
 	input         textinput.Model
 
-	overlay    overlay
-	ifaces     []capture.Interface
-	ifaceCur   int
-	colCur     int
-	promptSave bool // prompt: true = save, false = load
+	overlay  overlay
+	ifaces   []capture.Interface
+	ifaceCur int
+	colCur   int
+	prompt   promptKind
 
 	log    []receiver.Record
 	follow bool
 	logTop int // first visible row when not following
+
+	tab        tab
+	filter     map[string]bool // protocol filter on all tabs; nil = everything
+	filterText string
+	active     []analysis.FlowRecord // last poll
+	ended      []analysis.FlowRecord // from flow events, oldest first
+	assetSnap  []assets.Asset        // last poll
+	lastPoll   time.Time
+	flowList   listState
+	assetList  listState
+	detail     *assets.Asset // asset detail overlay
+	detailTop  int
 
 	msg    string
 	msgErr bool
@@ -152,7 +197,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.prev, m.lastRate, m.pps, m.bps = m.status, time.Now(), 0, 0
 			m.info("started")
 			if m.cfg.Mode == config.ModeRecv {
-				m.log = m.log[:0]
+				m.log, m.active, m.ended, m.assetSnap = m.log[:0], nil, nil, nil
+				m.flowList, m.assetList, m.lastPoll = listState{}, listState{}, time.Time{}
 			}
 		}
 		return m, nil
@@ -175,8 +221,11 @@ drain:
 			if !ok {
 				break drain
 			}
-			if ev.Kind == engine.EventRecord {
+			switch {
+			case ev.Kind == engine.EventRecord:
 				m.log = append(m.log, *ev.Record)
+			case ev.Kind == engine.EventFlow && ev.Flow.Event == "end":
+				m.ended = append(m.ended, *ev.Flow)
 			}
 		default:
 			break drain
@@ -186,6 +235,12 @@ drain:
 		drop := n - maxLog + maxLog/10 // trim in chunks to amortise the copy
 		m.log = slices.Delete(m.log, 0, drop)
 		m.logTop = max(0, m.logTop-drop)
+	}
+	if n := len(m.ended); n > maxEnded {
+		m.ended = slices.Delete(m.ended, 0, n-maxEnded+maxEnded/10)
+	}
+	if m.cfg.Mode == config.ModeRecv && m.tab != tabPackets && time.Since(m.lastPoll) >= pollEvery {
+		m.poll()
 	}
 
 	wasRunning := m.running()
@@ -219,6 +274,9 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.columnKey(key)
 	case overlayPrompt:
 		return m.promptKey(k)
+	case overlayAsset:
+		m.detailKey(key)
+		return m, nil
 	}
 
 	switch key {
@@ -251,7 +309,19 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "p":
 		m.follow = !m.follow
 		if !m.follow {
-			m.logTop = max(0, len(m.log)-m.logRows())
+			m.logTop = max(0, len(m.visiblePackets())-m.logRows())
+		}
+	case "1", "2", "3":
+		if m.cfg.Mode == config.ModeRecv {
+			m.tab, m.focus = tab(key[0]-'1'), focusLog
+			m.poll()
+		}
+	case "/":
+		if m.cfg.Mode == config.ModeRecv {
+			m.overlay, m.prompt = overlayPrompt, promptFilter
+			m.input.SetValue(m.filterText)
+			m.input.CursorEnd()
+			return m, m.input.Focus()
 		}
 	case "i":
 		return m.openIfaces()
@@ -260,7 +330,10 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.fail(engine.ErrRunning)
 			return m, nil
 		}
-		m.overlay, m.promptSave = overlayPrompt, key == "ctrl+s"
+		m.overlay, m.prompt = overlayPrompt, promptLoad
+		if key == "ctrl+s" {
+			m.prompt = promptSave
+		}
 		path := m.cfgPath
 		if path == "" {
 			path = defaultPath
@@ -270,7 +343,7 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.input.Focus()
 	default:
 		if m.focus == focusLog {
-			m.logKey(key)
+			m.paneKey(key)
 		} else {
 			return m.configKey(key)
 		}
@@ -443,7 +516,13 @@ func (m *Model) promptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		path := m.input.Value()
 		m.overlay = overlayNone
 		m.input.Blur()
-		if m.promptSave {
+		if m.prompt == promptFilter {
+			if err := m.setFilter(path); err != nil {
+				m.fail(err)
+			}
+			return m, nil
+		}
+		if m.prompt == promptSave {
 			if err := config.Save(path, m.cfg); err != nil {
 				m.fail(err)
 				return m, nil
@@ -470,7 +549,7 @@ func (m *Model) promptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // logKey scrolls the packet log. Scrolling pauses follow mode; end/G resumes it.
 func (m *Model) logKey(key string) {
 	rows := m.logRows()
-	maxTop := max(0, len(m.log)-rows)
+	maxTop := max(0, len(m.visiblePackets())-rows)
 	if m.follow {
 		m.logTop = maxTop
 	}
@@ -493,4 +572,148 @@ func (m *Model) logKey(key string) {
 	}
 	m.follow = false
 	m.logTop = max(0, min(m.logTop, maxTop))
+}
+
+// poll refreshes the data behind the visible Flows/Assets tab.
+func (m *Model) poll() {
+	switch m.tab {
+	case tabFlows:
+		m.active = m.ctl.Flows(maxFlowView)
+	case tabAssets:
+		m.assetSnap = m.ctl.Assets()
+	}
+	m.lastPoll = time.Now()
+}
+
+// setFilter parses a comma-separated protocol list ("" clears it).
+func (m *Model) setFilter(s string) error {
+	f := map[string]bool{}
+	var names []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if !slices.Contains(all.Names(), p) {
+			return fmt.Errorf("unknown protocol %q (known: %s)", p, strings.Join(all.Names(), ","))
+		}
+		f[p] = true
+		names = append(names, p)
+	}
+	m.filter, m.filterText = nil, ""
+	if len(f) > 0 {
+		m.filter, m.filterText = f, strings.Join(names, ",")
+		m.info("filter: " + m.filterText)
+	} else {
+		m.info("filter cleared")
+	}
+	m.flowList, m.assetList, m.logTop = listState{}, listState{}, 0
+	return nil
+}
+
+func (m *Model) visiblePackets() []receiver.Record {
+	if m.filter == nil {
+		return m.log
+	}
+	var out []receiver.Record
+	for _, r := range m.log {
+		if r.App != nil && m.filter[r.App.Protocol] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// visibleFlows lists active flows (most recent first), then ended ones
+// (most recently ended first).
+func (m *Model) visibleFlows() []analysis.FlowRecord {
+	out := make([]analysis.FlowRecord, 0, len(m.active)+len(m.ended))
+	for _, f := range m.active {
+		if m.filter == nil || m.filter[f.App] {
+			out = append(out, f)
+		}
+	}
+	for i := len(m.ended) - 1; i >= 0; i-- {
+		if f := m.ended[i]; m.filter == nil || m.filter[f.App] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func (m *Model) visibleAssets() []assets.Asset {
+	if m.filter == nil {
+		return m.assetSnap
+	}
+	var out []assets.Asset
+	for _, a := range m.assetSnap {
+		if slices.ContainsFunc(a.Protocols, func(p string) bool { return m.filter[p] }) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// paneKey handles keys for the focused recv bottom pane.
+func (m *Model) paneKey(key string) {
+	switch m.tab {
+	case tabPackets:
+		m.logKey(key)
+	case tabFlows:
+		m.flowList.move(key, len(m.visibleFlows()), m.logRows())
+	case tabAssets:
+		as := m.visibleAssets()
+		if key == "enter" && m.assetList.cur < len(as) {
+			a := as[m.assetList.cur]
+			m.detail, m.detailTop, m.overlay = &a, 0, overlayAsset
+			return
+		}
+		m.assetList.move(key, len(as), m.logRows())
+	}
+}
+
+// move applies a navigation key and keeps the cursor in view.
+func (l *listState) move(key string, n, rows int) {
+	switch key {
+	case "up", "k":
+		l.cur--
+	case "down", "j":
+		l.cur++
+	case "pgup":
+		l.cur -= rows
+	case "pgdown":
+		l.cur += rows
+	case "home", "g":
+		l.cur = 0
+	case "end", "G":
+		l.cur = n - 1
+	}
+	l.clamp(n, rows)
+}
+
+func (l *listState) clamp(n, rows int) {
+	l.cur = max(0, min(l.cur, n-1))
+	if l.cur < l.top {
+		l.top = l.cur
+	}
+	if l.cur >= l.top+rows {
+		l.top = l.cur - rows + 1
+	}
+	l.top = max(0, min(l.top, n-rows))
+}
+
+func (m *Model) detailKey(key string) {
+	switch key {
+	case "esc", "q", "enter":
+		m.overlay, m.detail = overlayNone, nil
+	case "up", "k":
+		m.detailTop = max(0, m.detailTop-1)
+	case "down", "j":
+		m.detailTop++
+	case "pgup":
+		m.detailTop = max(0, m.detailTop-m.bodyHeight()+3)
+	case "pgdown":
+		m.detailTop += m.bodyHeight() - 3
+	case "home", "g":
+		m.detailTop = 0
+	}
 }

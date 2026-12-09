@@ -47,7 +47,7 @@ Each step ends with passing tests and a commit. `task test` = `go vet ./... && g
 | 19 | TLS handshake parser: ClientHello SNI/ALPN + NPF `tls/1` fingerprint, ServerHello version/cipher, TLS ≤1.2 certificate hints, bounded handshake reassembly | Unit tests; tshark-checked; NPF encodings checked against the spec's mercury examples; fuzzed | ☑ |
 | 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests; receiver end-to-end; race | ☑ |
 | 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☑ |
-| 22 | TUI: Packets/Flows/Assets tabs, asset detail, protocol filter | Model tests; render-fit tests; manual run | ☐ |
+| 22 | TUI: Packets/Flows/Assets tabs, asset detail, protocol filter | Model tests; render-fit tests; manual run | ☑ (manual run pending) |
 | 23 | Docs (README, spec touch-ups) and Linux live suite extension (replay crafted multi-protocol pcap through the veth topology) | `task test`, `task integration` | ☐ |
 
 Phase 2 notes:
@@ -112,3 +112,10 @@ Phase 2 notes:
   cannot lose assets to a full event channel (packets and flows still can,
   counted as `log-dropped`). `--app` filters stdout only; the `--flows`
   and `--assets` files are complete.
+- Step 22: the Controller interface gained `Flows`/`Assets`. Flows and
+  Assets are polled (≤ 1/s, visible tab only); ended flows come from flow
+  events so they don't vanish at end. Rendering was checked by dumping the
+  views as text; a live manual run (`task tui:recv`) is still to be done.
+  At 40 rows the Stats pane leaves the bottom pane only a few rows: if that
+  is annoying in practice, collapse the top panes when the bottom pane has
+  focus.

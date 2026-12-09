@@ -236,12 +236,22 @@ Single-screen app with panes:
 - **Config pane** — editable form of every option for the current mode;
   interface field has a picker populated from the interface list.
 - **Stats pane** — live counters and rates, refreshed ~4×/s.
-- **Packet log** (recv) — scrolling table of Records, ring buffer of the last
-  10 000, follow/pause, column visibility toggles.
+- **Bottom pane** (recv) — tabs **Packets | Flows | Assets** (`1`/`2`/`3`).
+  Packets: scrolling table of Records, ring buffer of the last 10 000,
+  follow/pause, column visibility toggles. Flows: active flows polled from
+  the engine (most recent first, at most 5 000) followed by the last 2 000
+  ended flows from flow events. Assets: the resolved inventory, with an
+  `enter` detail view of every field, value, confidence, count, last seen
+  and source. Flows and Assets refresh at most once a second, and only while
+  visible (an inventory snapshot re-resolves every observation). `/` sets a
+  protocol filter (comma-separated parser names, validated) applied to all
+  three tabs: packets by decoded protocol, flows by application, assets by
+  protocols spoken.
 - **Status line** — last error / informational message.
 
 Key bindings (indicative): `tab` cycle focus, `m` toggle mode (when stopped),
 `s` start/stop, `c` column chooser, `p` pause/follow log, `i` interface picker,
+`1`/`2`/`3` bottom-pane tab, `/` protocol filter, `enter` asset detail,
 `ctrl+s` save config, `ctrl+o` load config, `q`/`ctrl+c` quit.
 Config is only editable while stopped.
 

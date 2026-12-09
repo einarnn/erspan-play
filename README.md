@@ -87,8 +87,10 @@ task tui:recv IFACE=en0     # build, then start the TUI in receive mode (sudo; N
 │ Session ID    any           ││ decoded         10422              │
 │ ...                         ││ rate            812 pps  6.1 Mb/s  │
 ╰─────────────────────────────╯╰────────────────────────────────────╯
-╭ Packet log — following — 10000 records ───────────────────────────╮
-│ TIME            SESS SRC MAC           DST MAC  ...  PROTO  LEN   │
+╭───────────────────────────────────────────────────────────────────╮
+│ 1 Packets 2 Flows 3 Assets  3 assets — enter for details          │
+│ ASSET              VENDOR              MODEL         NAME  ...    │
+│ 00:80:f4:00:00:02  Schneider Electric  BMX P34 2020  -     ...    │
 ╰───────────────────────────────────────────────────────────────────╯
 ```
 
@@ -101,7 +103,10 @@ task tui:recv IFACE=en0     # build, then start the TUI in receive mode (sudo; N
 | `space` | cycle option / toggle checkbox |
 | `backspace` | clear a text field |
 | `i` | interface picker (`e` in the picker to type a name) |
-| `tab` | switch focus between config and packet log (recv) |
+| `tab` | switch focus between config and the bottom pane (recv) |
+| `1` / `2` / `3` | recv bottom pane: Packets / Flows / Assets (and focus it) |
+| `/` | filter all three tabs by protocol (`modbus,dicom`; empty clears) |
+| `enter` (Assets tab) | asset detail: every field, value, confidence, count and source; `esc` closes |
 | `p` | pause / follow the packet log; `pgup`/`pgdn`/`home`/`end` scroll; `end` resumes follow |
 | `c` | choose packet-log columns |
 | `ctrl+s` / `ctrl+o` | save / load the YAML config |
@@ -112,6 +117,11 @@ and vice versa, because the two are mutually exclusive. The packet log keeps
 the last 10,000 records. If the UI can't keep up at high packet rates, records
 are dropped from the log (counted as `log dropped`), but never from the data
 path or the `--write` pcap.
+
+The Flows tab shows active flows (most recent first) followed by the last
+2,000 ended ones; the Assets tab shows the inventory, which stays browsable
+after a session stops (e.g. after reading a file). Both refresh once a
+second while visible.
 
 ## Configuration file
 
