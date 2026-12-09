@@ -98,10 +98,65 @@ scenario() { # name dest oversize recv-iface("" = default) session max-inner
   check "no ICMP protocol-unreachable sent" "[[ $(tcpdump -r "$d/unreach.pcap" 2>/dev/null | wc -l) -eq 0 ]]"
 }
 
+avals() { # assets.json, mac, field -> "|"-joined values of the asset's field
+  jq -r --arg m "$2" --arg f "$3" '.[] | select(.mac == $m and .sub == null) | .fields[$f][]?.value' "$1" | paste -sd'|' -
+}
+asrcs() { # assets.json, mac, field -> "|"-joined sources of the field's values
+  jq -r --arg m "$2" --arg f "$3" '.[] | select(.mac == $m and .sub == null) | .fields[$f][]?.sources[]' "$1" | paste -sd'|' -
+}
+has() { [[ "|$1|" == *"|$2|"* ]]; }
+
+# Replays a crafted multi-protocol capture (test/integration/plant_test.go)
+# through the tunnel and checks the analysis output end to end.
+plant() {
+  local d=/tmp/plant
+  mkdir -p "$d"
+  echo "== plant: multi-protocol replay through the tunnel"
+  ERSPAN_PLANT_PCAP=$d/plant.pcap go test -count=1 -run TestWritePlantPcap ./test/integration/ >/dev/null
+  local n
+  n=$(tshark -r "$d/plant.pcap" 2>/dev/null | wc -l)
+  ip netns exec peer "$E" recv -i veth1 --session-id 21 --json --stats-interval=0 --output packets,flows,assets \
+    --assets "$d/assets.json" --flows "$d/flows.jsonl" >"$d/out.json" 2>"$d/recv.err" &
+  local rpid=$!
+  sleep 1
+  "$E" send -r "$d/plant.pcap" -d 10.99.0.2 --session-id 21 --stats-interval=0 >/dev/null 2>"$d/send.err"
+  sleep 1
+  kill -TERM $rpid; wait $rpid || true
+  sed 's/^/    send: /' "$d/send.err"
+  sed 's/^/    recv: /' "$d/recv.err"
+
+  local o=$d/out.json a=$d/assets.json f=$d/flows.jsonl
+  check "replayed all $n frames" "[[ $(stat "$d/send.err" sent) -eq $n && $(stat "$d/recv.err" decoded) -eq $n ]]"
+  check "every frame printed as a packet" "[[ $(jcount "$o" '.kind == "packet"') -eq $n ]]"
+  local p
+  for p in lldp:1 dns:2 modbus:2 tls:5 hl7:2; do
+    check "${p%:*} packets identified (>= ${p#*:})" "[[ $(jcount "$o" ".kind == \"packet\" and .app.protocol == \"${p%:*}\"") -ge ${p#*:} ]]"
+  done
+  check "TLS ClientHello reassembled across segments (SNI)" \
+    "[[ $(jcount "$o" '.kind == "packet" and .app.protocol == "tls" and .app.detail.client_hello.sni == "historian.example"') -ge 1 ]]"
+  for p in dns modbus tls hl7; do
+    check "$p flow ended at shutdown (stdout and --flows)" \
+      "[[ $(jcount "$o" ".kind == \"flow\" and .event == \"end\" and .app == \"$p\"") -eq 1 && $(jcount "$f" ".event == \"end\" and .app == \"$p\"") -eq 1 ]]"
+  done
+  check "TCP flows saw the handshake" "[[ $(jcount "$f" '.event == "end" and .transport == "tcp" and (.handshake | not)') -eq 0 ]]"
+  check "asset lines match --assets file" "[[ $(jcount "$o" '.kind == "asset"') -eq $(jq length "$a") && $(jq length "$a") -ge 7 ]]"
+  check "LLDP switch named" "has '$(avals "$a" 00:00:0c:aa:00:01 hostname)' plant-sw1"
+  check "PLC model from Modbus device ID" "has '$(avals "$a" 00:80:f4:00:00:02 model)' 'BMX P34 2020'"
+  check "PLC firmware" "has '$(avals "$a" 00:80:f4:00:00:02 firmware_version)' v2.70"
+  check "historian hostname from SNI and cert SAN" \
+    "has '$(asrcs "$a" 00:50:56:00:00:10 hostname)' tls.sni && has '$(asrcs "$a" 00:50:56:00:00:10 hostname)' tls.cert.san"
+  check "historian vendor from self-signed cert O" "has '$(avals "$a" 00:50:56:00:00:10 vendor)' 'Acme Historian'"
+  check "SCADA client TLS fingerprint" "[[ '$(avals "$a" 00:00:0c:00:00:01 fingerprint)' == tls/1/* ]]"
+  check "HL7 sender software" "has '$(avals "$a" 00:09:fb:00:00:01 software)' IntelliVue"
+  check "HL7 receiver role" "has '$(avals "$a" 00:50:56:00:00:02 role)' hl7-receiver"
+  check "DNS server role" "has '$(avals "$a" 00:50:56:00:00:53 role)' dns-server"
+}
+
 scenario v4-truncate 10.99.0.2  truncate veth1 11 1464
 scenario v6-truncate fd00:99::2 truncate veth1 12 1444
 scenario v4-fragment 10.99.0.2  fragment veth1 13 0
 scenario v6-fragment fd00:99::2 fragment ""    14 0 # default interface: "any"
+plant
 
 if [[ $fail -ne 0 ]]; then
   echo "== INTEGRATION FAILED"

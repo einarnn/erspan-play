@@ -340,9 +340,13 @@ func (m *Manager) Subscribe(buf int) (<-chan Event, func()) // Records + state c
   the inner frame asserted.
 - **Offline end-to-end** (no privileges): pcap replay → sender → fake transport
   → pcap → receiver (offline) → Records match the input frames.
-- **Live integration, Linux** (privileged container): veth pair + netns traffic
-  (ICMP/TCP/UDP, tagged and untagged), sender → `127.0.0.1` and `::1`, receiver on
-  `lo`, both oversize modes, feedback-loop exclusion verified.
+- **Live integration, Linux** (privileged container): a veth pair across two
+  network namespaces. The sender captures on `veth0` and sends ERSPAN back out
+  of it to the receiver on `veth1` (or `any`). The suite covers IPv4/IPv6 ×
+  truncate/fragment with ICMP/TCP/UDP traffic. It verifies the feedback-loop
+  exclusion, sent == decoded, no sequence loss, and no ICMP
+  protocol-unreachable. It then replays a crafted multi-protocol capture
+  through the tunnel and checks the analysis output (§9.11).
 - **Live smoke, macOS** (manual `sudo` run by the user, scripted).
 - **TUI**: model-level unit tests (key handling, state transitions) against a fake manager.
 
@@ -603,8 +607,22 @@ New packet-log columns: `app` (protocol) and `info` (one-line summary).
 - Registry: failover order, stickiness, re-detection, port overrides.
 - Flows: lifecycle, direction inference, timeouts, eviction, transaction matching.
 - Assets: subject resolution, router detection, merging, best-value selection.
-- End-to-end: crafted multi-protocol pcap → `recv --read` → expected assets.
-  The Linux live suite replays it through `send --read` across the veth topology.
+- End-to-end: crafted multi-protocol pcap → `recv --read` → expected assets
+  (CLI and TUI tests).
+- Live (Linux suite): `test/integration/plant_test.go` writes an inner capture
+  containing LLDP, DNS, a Modbus 43/14 exchange, HL7/MLLP, and a real
+  `crypto/tls` TLS 1.2 handshake with a self-signed certificate. Go's
+  post-quantum key share makes the ClientHello span two segments. The TCP
+  conversations have proper handshakes and sequence numbers. The capture is
+  replayed with `send --read` across the veth topology into
+  `recv --json --output packets,flows,assets --flows --assets`. The suite
+  checks the frame counts, the per-protocol packet identification, TLS
+  reassembly (SNI), one ended flow per protocol on stdout and in the flows
+  file, and the inventory: LLDP hostname, Modbus model/firmware, TLS
+  SAN/SNI hostname, self-signed-O vendor and client fingerprint, HL7
+  software and roles, and DNS server role. Without `ERSPAN_PLANT_PCAP` the
+  generator runs as an ordinary test: it writes to a temp dir and checks
+  every protocol dissects in tshark.
 
 ## 10. Out of scope (for now)
 

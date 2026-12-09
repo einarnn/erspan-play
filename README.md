@@ -123,6 +123,52 @@ The Flows tab shows active flows (most recent first) followed by the last
 after a session stops (e.g. after reading a file). Both refresh once a
 second while visible.
 
+## Protocol analysis and asset inventory
+
+`recv` decodes the mirrored traffic and builds an inventory of the devices
+it sees: make, model, firmware, serial, name and role. It is entirely
+passive and never sends a packet. Details are in
+[SPECIFICATION.md §9](SPECIFICATION.md#9-protocol-analysis-and-passive-asset-identification).
+
+| Protocol | Default ports | Typical yield |
+|---|---|---|
+| LLDP / LLDP-MED, CDP | (L2) | hostname, model, serial, firmware, management IP |
+| DHCPv4 / DHCPv6 | 67/68, 546/547 | hostname, vendor class, raw option fingerprint, IP ↔ MAC binding |
+| DNS / mDNS / LLMNR | 53, 5353, 5355 | queried domains, mDNS device names and TXT model/vendor |
+| RADIUS | 1812/1813, 1645/1646, 3799 | endpoint MAC ↔ IP/VLAN, NAS identity, Cisco device-sensor TLVs |
+| BACnet/IP | 47808–47823 | vendor, model, firmware, device instance, router/BBMD roles |
+| Modbus/TCP | 502 | Read Device Identification (vendor, product code, revision) |
+| HL7 v2 / MLLP | 2575 | sending/receiving application, software vendor/version, equipment IDs |
+| DICOM UL | 104, 11112 | AE titles, implementation vendor/version, SOP-class roles, modality equipment |
+| TLS | 443, 2762, 2083, 853, 6514 | SNI, certificate names/vendor/serial, mercury-compatible `tls/1` fingerprint |
+
+Ports only decide which parser is tried first. Content sniffing finds the
+protocols on other ports too (`--no-sniff` turns it off). `--port` changes
+a protocol's ports.
+
+Things to know:
+- **Best effort, one frame at a time.** There's no TCP stream reassembly,
+  except for the plaintext TLS handshake. PDUs that are cut off are decoded as
+  far as they go and marked `partial`.
+- **Private by default.** Patient identifiers (DICOM/HL7), RADIUS user names
+  and EAP identities are decoded only with `--pii`. Bulk process values
+  (Modbus registers, BACnet present-value) are decoded only with `--values`.
+  Passwords and keys are never decoded.
+- **Evidence, not verdicts.** Every asset field keeps all observed values,
+  with their sources, confidence, count and first/last seen. The table and
+  the TUI show the best one: highest confidence first, then the most recent.
+- **Routers.** A MAC with more than `router_ip_threshold` addresses (default
+  8) is a router. Devices seen through it become IP-keyed assets, unless
+  DHCP, ARP or similar evidence binds their IP to a MAC.
+- **Reference data.** The OUI, IANA PEN and BACnet vendor tables are embedded.
+  Refresh them with `task update-db`, or point `analysis.refdata_dir` at your
+  own copies.
+
+Output selection: `--output packets,flows,assets` chooses what goes to stdout.
+`--app modbus,dicom` limits packet and flow output to those protocols. The
+`--assets FILE` (JSON at exit) and `--flows FILE` (JSON lines) files are
+always complete. With `--json`, each line carries `"kind": "packet" | "flow" | "asset"`.
+
 ## Configuration file
 
 Every TUI/CLI option lives in one YAML file. CLI flags override values
@@ -242,7 +288,12 @@ The Linux suite builds a veth pair across two network namespaces, then sends
 ERSPAN back out of the captured interface. It covers IPv4/IPv6 × truncate/fragment
 and the `any` interface. It asserts sent == decoded, no feedback loop, correct
 truncation and reassembly, ICMP/TCP/UDP extraction, and that no ICMP
-protocol-unreachable leaves the collector.
+protocol-unreachable leaves the collector. It then replays a crafted
+multi-protocol capture through the tunnel and checks the analysis end to
+end: packets, flows, and the resulting inventory (`--json`, `--flows`,
+`--assets`). The capture contains LLDP, DNS, a Modbus device-ID exchange,
+HL7, and a real `crypto/tls` TLS 1.2 handshake whose ClientHello spans two
+segments. Its generator is `test/integration/plant_test.go`.
 
 ## Architecture
 
@@ -251,7 +302,10 @@ cmd/erspan          CLI (flags, headless runner) → TUI
 internal/engine     Manager: the only API front-ends use (config, start/stop, status, event fan-out)
 internal/tui        Bubble Tea v2 client of engine.Manager
 internal/sender     capture → encap → transmit
-internal/receiver   capture → reassembly → decap → records / pcap
+internal/receiver   capture → reassembly → decap → records / pcap → analysis
+internal/analysis   flow table, parser registry, per-protocol parsers (parsers/*)
+internal/assets     asset inventory: raw observations resolved into assets on snapshot
+internal/refdata    embedded OUI / PEN / BACnet / DICOM reference tables
 internal/capture    libpcap sources, BPF, interface listing
 internal/transport  raw GRE sockets, route/MTU discovery
 internal/erspan     GRE + ERSPAN II codec

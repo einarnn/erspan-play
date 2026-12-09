@@ -48,7 +48,7 @@ Each step ends with passing tests and a commit. `task test` = `go vet ./... && g
 | 20 | `internal/assets`: inventory, subject resolution, router detection, IP↔MAC merging, best-value selection, snapshot | Unit tests; receiver end-to-end; race | ☑ |
 | 21 | Engine + headless CLI: flow/asset events and queries, `--output`, `--app`, `--pii`, `--values`, `--port`, `--assets`, `--flows`, `kind` in JSON | CLI tests; offline multi-protocol pcap end-to-end | ☑ |
 | 22 | TUI: Packets/Flows/Assets tabs, asset detail, protocol filter | Model tests; render-fit tests; manual run | ☑ (manual run pending) |
-| 23 | Docs (README, spec touch-ups) and Linux live suite extension (replay crafted multi-protocol pcap through the veth topology) | `task test`, `task integration` | ☐ |
+| 23 | Docs (README, spec touch-ups) and Linux live suite extension (replay crafted multi-protocol pcap through the veth topology) | `task test`, `task integration` | ☑ |
 
 Phase 2 notes:
 
@@ -119,3 +119,12 @@ Phase 2 notes:
   At 40 rows the Stats pane leaves the bottom pane only a few rows: if that
   is annoying in practice, collapse the top panes when the bottom pane has
   focus.
+- Step 23: the live replay's generator is a Go test (`test/integration/plant_test.go`,
+  `ERSPAN_PLANT_PCAP=path`) so it reuses `testutil` and runs a real
+  `crypto/tls` handshake (TLS 1.2 forced so the certificate is visible) over
+  `net.Pipe`; segments are ≤ 1000 bytes so nothing is truncated on the veth.
+  Go's default X25519MLKEM768 key share makes the ClientHello ~1.5 KB, so
+  the live run also covers TLS reassembly across segments. Expectations were
+  first validated offline (ERSPAN-wrapped copy → `recv -r`) before the
+  container run. Spec §8's Linux bullet was stale (it described a loopback
+  topology that was replaced by veth/netns in phase 1) and was corrected.
