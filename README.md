@@ -67,6 +67,7 @@ print final statistics. Exit code 1 means the session failed to start or died.
 
 ```sh
 sudo bin/erspan            # or: sudo bin/erspan tui -c my.yaml
+task tui:recv IFACE=en0     # build, then start the TUI in receive mode (sudo; NOSUDO=1, CONFIG=my.yaml)
 ```
 
 ```

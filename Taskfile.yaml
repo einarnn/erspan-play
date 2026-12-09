@@ -17,6 +17,18 @@ tasks:
     cmds:
       - "{{.GO}} build -ldflags '{{.LDFLAGS}}' -o {{.BIN}} ./cmd/erspan"
 
+  tui:recv:
+    desc: "Run the TUI in receive mode. IFACE=en0 (Linux: any), CONFIG=your.yaml instead of a generated one, NOSUDO=1 to run without sudo (e.g. with ChmodBPF)"
+    deps: [build]
+    interactive: true
+    vars:
+      IFACE: '{{.IFACE | default (eq OS "linux" | ternary "any" "en0")}}'
+      GEN: bin/recv-tui.yaml
+      CFG: '{{.CONFIG | default .GEN}}'
+    cmds:
+      - '{{if not .CONFIG}}printf "mode: recv\nrecv:\n  interface: %s\n" "{{.IFACE}}" > {{.GEN}}{{end}}'
+      - "{{if not .NOSUDO}}sudo {{end}}{{.BIN}} tui -c {{.CFG}}"
+
   vet:
     desc: go vet
     cmds:
