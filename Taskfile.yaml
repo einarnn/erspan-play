@@ -1,0 +1,44 @@
+version: '3'
+
+vars:
+  GO: go
+  BIN: bin/erspan
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  LDFLAGS: -s -w -X main.version={{.VERSION}}
+
+tasks:
+  default:
+    cmds:
+      - task: build
+
+  build:
+    desc: Build bin/erspan
+    cmds:
+      - "{{.GO}} build -ldflags '{{.LDFLAGS}}' -o {{.BIN}} ./cmd/erspan"
+
+  vet:
+    desc: go vet
+    cmds:
+      - "{{.GO}} vet ./..."
+
+  test:
+    desc: go vet + unit/conformance tests (tshark used if installed)
+    cmds:
+      - task: vet
+      - "{{.GO}} test ./..."
+
+  integration:
+    desc: Linux live suite in a privileged container (PODMAN_CONNECTION / ENGINE select the engine)
+    cmds:
+      - ./test/integration/run-linux.sh
+
+  update-db:
+    desc: Refresh the embedded reference data (OUI, PEN, BACnet vendors)
+    cmds:
+      - ./tools/update-refdata.sh
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - rm -rf bin dist

@@ -17,8 +17,8 @@ Requirements:
   - macOS: ships with the Xcode command-line tools
 
 ```sh
-make build        # -> bin/erspan
-make test         # go vet + unit/conformance tests (tshark used if installed)
+task build        # -> bin/erspan   (Task: https://taskfile.dev, `brew install go-task`)
+task test         # go vet + unit/conformance tests (tshark used if installed)
 ```
 
 The build uses cgo (libpcap), so build Linux binaries on Linux or in a
@@ -211,10 +211,10 @@ monitor session 1 type erspan-source
 ## Testing
 
 ```sh
-make test                                   # unit + tshark conformance + offline end-to-end
-PODMAN_CONNECTION=<rootful-connection> make integration   # Linux live suite (privileged container)
-ENGINE=docker make integration
-make build && sudo test/integration/macos-smoke.sh [iface] # macOS live smoke test
+task test                                   # unit + tshark conformance + offline end-to-end
+PODMAN_CONNECTION=<rootful-connection> task integration   # Linux live suite (privileged container)
+ENGINE=docker task integration
+task build && sudo test/integration/macos-smoke.sh [iface] # macOS live smoke test
 ```
 
 The Linux suite builds a veth pair across two network namespaces, then sends

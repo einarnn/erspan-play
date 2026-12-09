@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # macOS live smoke test. Needs root (BPF + raw sockets):
 #
-#   make build && sudo test/integration/macos-smoke.sh [capture-interface]
+#   task build && sudo test/integration/macos-smoke.sh [capture-interface]
 #
 # Captures on the default-route interface (or $1), sends ERSPAN to 127.0.0.1
 # and ::1, receives on lo0, and generates ICMP to the default gateway.
@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 E=${E:-./bin/erspan}
 [[ $(id -u) -eq 0 ]] || { echo "run with sudo"; exit 1; }
-[[ -x $E ]] || { echo "build first: make build"; exit 1; }
+[[ -x $E ]] || { echo "build first: task build"; exit 1; }
 
 IFACE=${1:-$(route -n get default | awk '/interface:/{print $2}')}
 GW=$(route -n get default | awk '/gateway:/{print $2}')

@@ -500,7 +500,7 @@ recorded as `mac_randomized`.
 ### 9.8 Reference data
 
 Embedded compressed snapshots, each overridable from a directory
-(`analysis.refdata_dir`) and refreshable with `make update-db`:
+(`analysis.refdata_dir`) and refreshable with `task update-db`:
 
 | Table | Source | Used by |
 |---|---|---|
